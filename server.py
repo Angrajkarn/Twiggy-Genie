@@ -5,7 +5,7 @@ import time
 from typing import Annotated, Literal
 from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field
-from commerce import (D,R,MENUS,Cart,Diet,Restaurant,Option,account,allowed,
+from commerce import (R,MENUS,Cart,Diet,Restaurant,Option,account,allowed,
                       basket,normalize,travel,uid)
 
 mcp = FastMCP("Twiggy",host="0.0.0.0",stateless_http=True,json_response=True,

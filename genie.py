@@ -1,7 +1,7 @@
 """Bounded language planner. Only an affirmative turn can call checkout."""
 import json
 import re
-from commerce import account,uid,R,D
+from commerce import account,uid,R,D,allowed,normalize
 from server import mcp
 
 WORDS = set(re.findall("[a-z]+"," ".join(d.name.lower().split(" (")[0] for d in D.values())))
@@ -24,6 +24,8 @@ def restrictions(t,f):
         f["max_eta_minutes"] = int(m[1])
     if re.search(r"₹\s*\d+",t) and "cap" not in f:
         f["cap"]=int(re.search(r"₹\s*(\d+)",t)[1])
+    if m:=re.search(r"(?:rating |rated |at least )([1-5](?:[.][0-9])?)\s*(?:stars?|\+|and above|or above|or higher)?\b",t):
+        f["min_rating"]=float(m[1])
     if "jain" in t:
         f["diet"]="jain"
     elif re.search(r"\b(vegetarian|veg|shakahari)\b",t) and not re.search("non[ -]?veg",t):
@@ -34,6 +36,10 @@ def restrictions(t,f):
     elif re.search("spicy|teekha|tikha",t):
         f["min_spice"]=4
     avoid = set(f.get("exclude_allergens",[]))
+    if re.search(r"\b(no|avoid|without|exclude|allerg(?:ic|y))\b",t):
+        for term in ("peanut","dairy","gluten","shellfish","soy","egg","tree nut","milk"):
+            if re.search(rf"\b{term}s?\b",t):
+                avoid.add(term)
     for term,label in [("peanuts?","peanut"),("tree nuts?","tree_nut"),("nuts?","nuts"),
                        ("gluten","gluten"),("dairy|milk","dairy"),("soy","soy"),("eggs?","egg"),
                        ("shellfish|prawns?","shellfish")]:
@@ -91,6 +97,8 @@ async def turn(message,emit):
     lines = cart["items"]
     edit = re.search(r"\b(make it|change quantity|swap|replace|remove|less spicy|milder)\b",t)
     swap = re.search("swap|replace|less spicy|milder",t)
+    if not lines and "less spicy" in t and not re.search("swap|replace",t):
+        edit = swap = None
     q = quantity(t)
     if edit and not lines:
         return "Which dish would you like me to change?"
@@ -102,6 +110,8 @@ async def turn(message,emit):
             return "Which dish would you like me to change?"
         old = targets[0]
         if swap:
+            if not re.search(" for | with |less spicy|milder",t):
+                return "What should I replace it with?"
             q = old["quantity"]
         elif "remove" in t:
             cart = await call("add_to_cart",dish_id=old["id"],quantity=0,mode="set")
@@ -125,6 +135,8 @@ async def turn(message,emit):
         if not lines:
             return "Your cart is empty. What would you like to eat?"
     elif not edit or swap:
+        if re.search(r"\b(?:vegan|lactose|kosher|halal|sesame|mustard|celery)\b",t):
+            return "I can’t verify that requirement from these menu labels. What else can I check?"
         if re.search(r"\b(?:allergic to|without|avoid|exclude|no) (?!peanuts?\b|tree nuts?\b|nuts?\b|gluten\b|dairy\b|milk\b|soy\b|eggs?\b|shellfish\b|prawns?\b)",t):
             return "I can’t verify that exclusion in the catalogue. Which listed allergen should I filter?"
         filters = restrictions(t,filters)
@@ -159,6 +171,13 @@ async def turn(message,emit):
         if not query and not cuisine and not swap and "restaurant_id" not in search and not re.search(
                 r"lunch|dinner|breakfast|spicy|jain|vegetarian|teekha|tikha|surprise me|recommend|healthy|kuch|\bveg\b",t):
             return "What are you in the mood for — biryani, dosa or something sweet?"
+        kept = [x for x in lines if not swap or x["id"]!=old["id"]]
+        for line in kept:
+            d = D[line["id"]]
+            if (not allowed(d,filters.get("diet",p.diet),normalize(filters["exclude_allergens"]))
+                or (filters.get("veg") and d.veg_type!="veg")
+                or line["eta_minutes"]>filters.get("max_eta_minutes",10000)):
+                return "An existing item conflicts with your latest request. Would you like to clear the cart?"
         remaining = cap-cart["total"]+(old["price"]*q if swap else 0)
         search["max_price"]=remaining//q
         result = await call("search_restaurants",query=query,**search)
@@ -167,9 +186,11 @@ async def turn(message,emit):
         if not choices:
             if q>=10:
                 return f"I couldn’t fit {q} servings in ₹{cap}. Above ₹2,000 I’ll ask twice. Would you like fewer servings?"
+            if cuisine=="Desserts":
+                return "I can’t find a local dessert within your limits. Would you like to try another category?"
             if query or cuisine:
                 search.pop("cuisine",None)
-                safe = await call("search_restaurants",**search)
+                safe = await call("search_restaurants",query="chicken" if "chicken" in query else "",**search)
                 other = next((d for r in safe["restaurants"] for d in r["dishes"]
                               if not swap or d["id"]!=old["id"]),None)
                 if other:

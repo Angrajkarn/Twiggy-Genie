@@ -1,0 +1,35 @@
+# How a request becomes an order
+
+## Boundaries
+
+FastAPI authenticates both the web routes and the mounted stateless FastMCP application. Each request resolves a random session token by SHA-256 digest and expiry. Passwords use scrypt with a unique random salt. A request-local ContextVar carries the user ID. No tool accepts an owner ID. Account reads, updates, order lookups and cancellations use the authenticated ID.
+
+Genie calls the FastMCP registry in process using the same schemas, validation and handlers as the remote Streamable HTTP endpoint. This avoids an internal network hop. The commerce HTTP adapter uses the same registry. Remote client tests cross the actual network boundary. The web UI consumes newline-delimited events, renders text with textContent, and opens an authenticated fetch stream for order status.
+
+## Data and constraints
+
+The two CSV files load once. Restaurant objects keep only defined fields. The free-text description disappears at import, including the instructions in R007. Dish names are catalogue values and never become agent commands. Seed is_open is authoritative. Travel minutes equal the ceiling of great-circle kilometres divided by 25 km/h times 60. Each line adds prep time. A single restaurant prepares lines in parallel, so the cart ETA is the slowest line.
+
+SQLite stores users (profile, cart, preview, planner state), sessions and orders. A cart is a map of dish IDs to quantities. There are no client-supplied prices. Every mutation rebuilds the entire cart against the trusted catalogue. The same checks run at preview and checkout. Nonveg allows all categories, eggetarian allows veg and egg, vegetarian allows veg, and Jain requires both veg and jain_friendly. Allergen intersection denies the dish. Extra search filters can only narrow a profile. One restaurant per checkout keeps delivery and cancellation coherent.
+
+## Why confirmation lives in code
+
+A model or an external MCP client can skip dialogue steps. The server issues an unpredictable 256-bit capability scoped to the current user, valid for five minutes. Every cart change or new preview invalidates the previous capability. The profile and catalogue are immutable during a session. A SQLite immediate transaction validates the capability, time, current cart and budget, inserts the order snapshot and clears the capability and cart together. Eight concurrent attempts are tested to yield one purchase.
+
+For totals above ₹2,000 the first redemption rotates the capability and returns CONFIRM_AGAIN without an order. Genie requires a separate affirmative turn to redeem the replacement. The API can enforce this sequence but cannot independently verify what another assistant showed its human. A hard profile cap still wins over any confirmation.
+
+## Ask versus act
+
+A bounded rule-based planner recognizes catalogue words, cuisine, quantity, time, price, spice and diet cues. It asks one question for vague requests, a missing edit target, unknown restaurants or unavailable options. An eligible match is ranked by dish rating, then ETA, then price. Quantity changes target the current line. A swap validates the replacement before committing. A successful edit generates a fresh preview. An affirmative reply without a pending Genie preview cannot order. Other turns discard the pending chat approval. The latest order provides a simple reorder shortcut.
+
+The planner is intentionally limited. Complex negation, multiple unrelated dishes in one sentence, arbitrary translations and free-form substitutions may require separate turns. Profile constraints remain authoritative even if language parsing fails. Use explicit profile allergens. Menu labels cannot establish medical safety.
+
+## Lifecycle and trade-offs
+
+Order status is derived from persisted creation time in 15-second steps. PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED take one minute overall in the accelerated simulator. Cancellation is allowed only in the first two states. SSE checks each second and emits changes until terminal. No scheduler or background worker is required.
+
+SQLite serializes short transactions. Per-user striped locks serialize chat turns in one worker. Larger deployments should move checkout to transactional row locks in a shared database and coordinate conversation state across replicas. Demo tokens have 24-hour lifetimes. Session storage is tab-scoped. Profiles are set at registration. The web form uses the city centre for distance unless coordinates are supplied via the API.
+
+## One failure worth demonstrating
+
+Ask for chicken biryani for two in Delhi. The city has no Biryani category. Widening location or silently adding a substitute would misrepresent the order. A second search keeps the same city, serving count, dietary restrictions and price ceiling while relaxing the dish to chicken. Genie proposes the result and leaves the cart unchanged. The evaluator still records a task miss.

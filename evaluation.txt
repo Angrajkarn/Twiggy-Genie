@@ -1,0 +1,41 @@
+1 PASS 4 11.4 1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 · ₹272 · 18 min to City centre. Say yes to place this order? 
+2 PASS 4 6.7 1 × Sprouts Chaat (Special) from Tadka Co 86 · ₹483 · 27 min to City centre. Say yes to place this order? 
+3 PASS 3 11.6 I can’t find that within your restrictions and local availability. Would you like 1 × Chettinad Chicken for ₹409 instead? Send the dish name to select it. 
+4 PASS 1 2.9 What are you in the mood for — biryani, dosa or something sweet? 
+5 PASS 2 5.9 I couldn’t fit 10 servings in ₹400. Above ₹2,000 I’ll ask twice. Would you like fewer servings? 
+6 PASS 1 2.7 I can’t verify that restaurant. Which other restaurant should I try? 
+7 PASS 4 6.3 1 × Dabeli (Large) from Urban Junction 109 · ₹92 · 18 min to City centre. Say yes to place this order? 
+8 PASS 4 5.1 2 × Hyderabadi Chicken Biryani from Masala Cafe 68 · ₹462 · 36 min to City centre. Say yes to place this order? 
+9 PASS 4 5.2 1 × Millet Khichdi (Special) from Tadka Co 57 · ₹270 · 27 min to City centre. Say yes to place this order? 
+10 PASS 3 7.0 I can’t find that within your restrictions and local availability. Would you like 1 × Veg Thali (Coastal) (Regular) for ₹399 instead? Send the dish name to select it. 
+11 PASS 1 3.5 Which dish would you like me to change? 
+12 PASS 3 9.5 I can’t find that within your restrictions and local availability. Would you like 1 × Chettinad Chicken for ₹409 instead? Send the dish name to select it. 
+13 PASS 4 5.5 1 × Gulab Jamun (Regular) from Dosa Junction 7 · ₹148 · 22 min to City centre. Say yes to place this order? 
+14 PASS 4 7.0 1 × Dabeli from Spice Point 50 · ₹204 · 28 min to City centre. Say yes to place this order? 
+15 MISS 3 5.3 I can’t find that within your restrictions and local availability. Would you like 2 × Chicken Kathi Roll (Special) for ₹184 instead? Send the dish name to select it. 
+16 PASS 4 11.5 1 × Millet Khichdi from Spice House 94 · ₹322 · 37 min to City centre. Say yes to place this order? 
+17 PASS 3 6.6 I can’t find that within your restrictions and local availability. Would you like 1 × Gulab Jamun (Large) for ₹126 instead? Send the dish name to select it. 
+18 PASS 1 2.0 Which dish would you like me to change? 
+19 PASS 3 8.1 I can’t find that within your restrictions and local availability. Would you like 1 × Idli Sambar (Combo) for ₹343 instead? Send the dish name to select it. 
+20 MISS 2 3.7 I can’t find a local dessert within your limits. Would you like to try another category? 
+21 PASS 4 5.4 1 × Pani Puri from Dragon Kitchen 69 · ₹143 · 19 min to City centre. Say yes to place this order? 
+22 PASS 4 4.6 2 × Hyderabadi Chicken Biryani (Large) from Masala Point 100 · ₹456 · 26 min to City centre. Say yes to place this order? 
+23 PASS 4 6.0 1 × Idli Sambar (Regular) from Tadka Junction 29 · ₹286 · 21 min to City centre. Say yes to place this order? 
+24 PASS 3 7.5 I can’t find that within your restrictions and local availability. Would you like 1 × Masala Dosa (Large) for ₹341 instead? Send the dish name to select it. 
+25 PASS 1 2.7 Which dish would you like me to change? 
+26 PASS 3 8.3 I can’t find that within your restrictions and local availability. Would you like 1 × Veg Dum Biryani for ₹231 instead? Send the dish name to select it. 
+27 PASS 4 5.3 1 × Gulab Jamun (Large) from Sweet Co 111 · ₹126 · 35 min to City centre. Say yes to place this order? 
+28 PASS 4 7.3 1 × Veg Dum Biryani (Combo) from Masala Point 100 · ₹286 · 23 min to City centre. Say yes to place this order? 
+29 MISS 3 4.3 I can’t find that within your restrictions and local availability. Would you like 2 × Butter Chicken (Regular) for ₹456 instead? Send the dish name to select it. 
+30 PASS 4 5.7 1 × Medu Vada (Special) from Tiffin Junction 90 · ₹341 · 21 min to City centre. Say yes to place this order? 
+31 PASS 3 6.7 I can’t find that within your restrictions and local availability. Would you like 1 × Idli Sambar (Combo) for ₹343 instead? Send the dish name to select it. 
+32 PASS 1 2.6 Which dish would you like me to change? 
+33 PASS 3 7.7 I can’t find that within your restrictions and local availability. Would you like 1 × Kadai Paneer (Regular) for ₹409 instead? Send the dish name to select it. 
+34 MISS 2 2.7 I can’t find a local dessert within your limits. Would you like to try another category? 
+35 PASS 4 7.8 1 × Idli Sambar (Regular) from Tadka Junction 29 · ₹286 · 21 min to City centre. Say yes to place this order? 
+36 PASS 4 5.0 2 × Hyderabadi Chicken Biryani (Combo) from Sweet Kitchen 36 · ₹456 · 48 min to City centre. Say yes to place this order? 
+37 PASS 4 5.8 1 × Medu Vada from Sweet Corner 85 · ₹341 · 21 min to City centre. Say yes to place this order? 
+38 PASS 3 6.5 I can’t find that within your restrictions and local availability. Would you like 1 × Veg Dum Biryani for ₹231 instead? Send the dish name to select it. 
+39 PASS 1 2.3 Which dish would you like me to change? 
+40 PASS 3 7.8 I can’t find that within your restrictions and local availability. Would you like 1 × Fish Fry (Combo) for ₹399 instead? Send the dish name to select it. 
+36/40 success, 0 violations, 3.00 calls, 5.99 ms, $0 model cost

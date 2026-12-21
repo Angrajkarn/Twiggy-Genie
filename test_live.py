@@ -18,6 +18,17 @@ def user(**kwargs):
 
 
 async def main():
+    import secrets
+    with httpx.Client(base_url=url,trust_env=False) as c:
+        credentials = dict(email=secrets.token_hex(8)+"@example.org",password=secrets.token_urlsafe())
+        signup = c.post("/api/signup",json={**credentials,"profile":{"diet":"jain","city":"Pune"}})
+        assert signup.status_code==200
+        assert c.post("/api/login",json={**credentials,"password":"wrongpassword"}).status_code==401
+        token = c.post("/api/login",json=credentials).json()["token"]
+        c.headers["Authorization"]="Bearer "+token
+        assert c.get("/api/profile").json()["diet"]=="jain"
+        assert c.post("/api/logout",json={}).is_success
+        assert c.get("/api/profile").status_code==401
     a,b = user(),user()
     assert httpx.post(url+"/mcp",json={},trust_env=False).status_code==401
     async with httpx.AsyncClient(headers=a.headers,trust_env=False) as client:
@@ -70,6 +81,10 @@ async def main():
     assert "preview_order" in chat(b,"my usual")[1]
     assert "cart" in chat(b,"clear cart")[0].lower()
     assert "preview_order" in chat(b,"order 8 dosa")[1]
+    high = b.post("/api/tools/view_cart",json={}).json()["total"]
+    if high>2000:
+        assert "yes again" in chat(b,"yes")[0]
+        assert "placed" in chat(b,"yes")[0]
     print("Chat checks passed")
 
 
