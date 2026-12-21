@@ -89,3 +89,13 @@ docker run --rm -p 8000:8000 -v twiggy-state:/state twiggy
 ```
 
 For an HTTPS container host, mount a persistent volume writable by the container user at `/state`, set `ALLOWED_HOSTS` to the exact public hostname plus any internal health-check hostnames, and route traffic to `PORT` (default 8000). Use one replica and one worker. Check `GET /health`, disable response buffering for streaming, then run the live tests against the deployed origin. For non-Docker runs set `TWIGGY_DB` to a persistent file. Keep the evaluation route enabled for judging. Before wider public use, add edge rate limits, request-size limits, account cleanup and abuse monitoring. This project is a simulation.
+
+### Vercel setup
+
+Import the GitHub repository with the FastAPI preset. Use the root directory, Python 3.12 and the default build command. The configured region is Mumbai. For full functionality, attach a dedicated pooled PostgreSQL database with TLS to the project as `TWIGGY_DATABASE_URL` or `DATABASE_URL`. The database role needs permission to create the `twiggy` schema and tables. Use separate database branches for preview and production. Redeploy after environment changes. Keep credentials in the Vercel environment settings.
+
+Check `/health` for `"storage":"postgres"` before submitting. Without a database, Vercel runs a temporary demo in /tmp with registration disabled. Demo users and carts can disappear between requests on different instances. Use only synthetic data there. A public judge endpoint requires externally accessible HTTPS and a persistent database. Verify with `python test_live.py https://YOUR-HOST` and `python evaluate.py https://YOUR-HOST` against a dedicated test deployment.
+
+### Optional language model
+
+For model-assisted ranking, configure `GENIE_LLM_KEY` and `GENIE_LLM_MODEL` with a model that supports function calling. The default endpoint is OpenAI Chat Completions. Override `GENIE_LLM_ENDPOINT` with a trusted compatible HTTPS endpoint if needed. Enabling it sends the order message and up to 12 filtered dish summaries to that provider and may incur charges. No profile, token or restaurant descriptions are included by the server. The provider sees anything typed in the message. The model can only select an eligible option. Timeouts, unavailable models and invalid selections fall back to local ranking. Run `python test_model.py` for the mock provider checks. Reported sample figures are for local ranking. The evaluation script requires model settings disabled on the server for reproducible zero-cost measurements.

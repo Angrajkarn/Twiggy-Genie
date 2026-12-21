@@ -17,6 +17,32 @@ jobs:
           python -m uvicorn app:app --port 8021 &
           for i in {1..50}; do curl -sf http://127.0.0.1:8021/health && break || sleep .3; done
           python test_policy.py
+          python test_model.py
           python test_live.py http://127.0.0.1:8021
           python evaluate.py http://127.0.0.1:8021
           python browser_check.py
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local-test
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TWIGGY_DATABASE_URL: postgresql://postgres:local-test@localhost:5432/postgres
+      TEST_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: |
+          python test_policy.py
+          python -m uvicorn app:app &
+          for i in {1..50}; do curl -sf http://127.0.0.1:8000/health && break || sleep .3; done
+          python test_live.py
+          python evaluate.py

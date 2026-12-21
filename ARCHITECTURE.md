@@ -33,3 +33,9 @@ SQLite serializes short transactions. Per-user striped locks serialize chat turn
 ## One failure worth demonstrating
 
 Ask for chicken biryani for two in Delhi. The city has no Biryani category. Widening location or silently adding a substitute would misrepresent the order. A second search keeps the same city, serving count, dietary restrictions and price ceiling while relaxing the dish to chicken. Genie proposes the result and leaves the cart unchanged. The evaluator still records a task miss.
+
+## Vercel execution
+
+The same FastAPI entry point is used on Vercel. PostgreSQL replaces SQLite when a database URL is configured. A transaction-scoped advisory lock serializes schema bootstrap. Each cart transaction locks its owner row with SELECT FOR UPDATE before reading state, including nonce redemption. SQL parameters are bound separately. No model request is made inside a database transaction. The in-process chat locks coordinate one worker only. Parallel conversations on different instances can supersede previews and require a new review. They cannot redeem one nonce twice. Use a pooled database near the deployment region. For high concurrency, move synchronous database calls off the event loop and add distributed conversation serialization.
+
+Optional model ranking occurs after mandatory filters. Its only function schema is select_dish. The result is checked against the eligible shortlist, then the normal commerce operation revalidates profile policy. Only the affirmative-turn branch can place an order. CI uses a mock provider and tests SQLite and PostgreSQL separately.

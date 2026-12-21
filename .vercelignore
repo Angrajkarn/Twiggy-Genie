@@ -1,0 +1,9 @@
+__pycache__/
+*.db*
+.env*
+.venv/
+.vercel/
+test_*.py
+browser_check.py
+evaluation.txt
+.github/

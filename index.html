@@ -150,5 +150,13 @@ $('mic').onclick=()=>{
  const rec=new Speech();rec.lang='en-IN';rec.onresult=e=>{$('msg').value=e.results[0][0].transcript}
  rec.onstart=()=>$('mic').classList.add('pill');rec.onend=()=>$('mic').classList.remove('pill');rec.start()
 }
+fetch('/health').then(r=>r.json()).then(h=>{
+ if(h.storage==='temporary'){
+  $('acct').textContent=token?'Log out':'Start demo'
+  for(const id of ['register','toggle','email','pass'])$(id).hidden=true
+  $('address').closest('label').hidden=true
+  $('title').textContent='Temporary demo · data may reset'
+ }
+})
 if(token)setup().catch(()=>{sessionStorage.clear();location.reload()})
 </script></body></html>
