@@ -32,6 +32,36 @@ class Ranking(IsolatedAsyncioTestCase):
         )
 
     @patch.dict(os.environ, GENIE_LLM_KEY="mock", GENIE_LLM_MODEL="mock")
+    async def test_transient_response(self):
+        choices = [
+            dict(
+                id=str(n),
+                name="Dosa",
+                rating=5 - n,
+                eta_minutes=10,
+                price=100,
+                spice_level=1,
+            )
+            for n in (1, 2)
+        ]
+        for status, expected in [(503, 2), (429, 1)]:
+            requests = []
+
+            def respond(req):
+                requests.append(req)
+                if len(requests) == 1:
+                    return httpx.Response(status)
+                fn = dict(name="select_dish", arguments=json.dumps({"dish_id": "2"}))
+                return httpx.Response(
+                    200,
+                    json={"choices": [{"message": {"tool_calls": [{"function": fn}]}}]},
+                )
+
+            selected = await choose("dosa", choices, httpx.MockTransport(respond))
+            self.assertEqual(len(requests), expected)
+            self.assertEqual(selected["id"], str(expected))
+
+    @patch.dict(os.environ, GENIE_LLM_KEY="mock", GENIE_LLM_MODEL="mock")
     async def test_bounded_selection(self):
         choices = [
             dict(

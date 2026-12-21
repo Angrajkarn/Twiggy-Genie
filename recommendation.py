@@ -3,6 +3,7 @@
 import os
 import logging
 import time
+import asyncio
 import json
 import httpx
 from pydantic import BaseModel, ConfigDict
@@ -76,13 +77,25 @@ async def choose(message, candidates, transport=None, emit=None):
         async with httpx.AsyncClient(
             timeout=12, transport=transport, trust_env=False
         ) as client:
-            result = await client.post(
-                os.getenv(
-                    "GENIE_LLM_ENDPOINT", "https://api.openai.com/v1/chat/completions"
-                ),
-                headers={"Authorization": "Bearer " + key},
-                json=payload,
-            )
+            # Only retry an explicit transient server response. Never repeat a
+            # request after an ambiguous timeout, or retry any commerce action.
+            async with asyncio.timeout(12):
+                for attempt in range(2):
+                    result = await client.post(
+                        os.getenv(
+                            "GENIE_LLM_ENDPOINT",
+                            "https://api.openai.com/v1/chat/completions",
+                        ),
+                        headers={"Authorization": "Bearer " + key},
+                        json=payload,
+                    )
+                    if (
+                        attempt
+                        or result.status_code not in (502, 503, 504)
+                        or "retry-after" in result.headers
+                    ):
+                        break
+                    await asyncio.sleep(0.3)
             data = result.raise_for_status().json()
             if emit:
                 await emit(usage_event(model, data, started))
@@ -97,6 +110,7 @@ async def choose(message, candidates, transport=None, emit=None):
     except httpx.HTTPStatusError as err:
         logging.warning("Model HTTP status %d", err.response.status_code)
     except (
+        TimeoutError,
         httpx.HTTPError,
         AttributeError,
         IndexError,
