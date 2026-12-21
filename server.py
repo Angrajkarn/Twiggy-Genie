@@ -137,6 +137,13 @@ def add_to_cart(
                 raise ValueError("Item to replace is missing.")
             items[dish_id] = quantity + (0 if mode == "set" else items.get(dish_id, 0))
         result = basket(p, items)
+        if not result.restaurant:
+            db.execute("DELETE FROM invites WHERE owner=?", (uid.get(),))
+        else:
+            db.execute(
+                "DELETE FROM invites WHERE owner=? AND restaurant<>?",
+                (uid.get(), result.restaurant.id),
+            )
         db.execute(
             "UPDATE users SET cart=?,nonce=NULL,pending=NULL,second=0 WHERE id=?",
             (json.dumps(items), uid.get()),
@@ -208,6 +215,7 @@ def place_order(confirmation_id: str) -> Checkout:
         cart = basket(p, items)
         if cart.total > 2000 and not u["second"]:
             return Checkout(status="CONFIRM_AGAIN", preview=issue(db, p, cart, True))
+        db.execute("DELETE FROM invites WHERE owner=?", (uid.get(),))
         key = secrets.token_hex(10)
         db.execute(
             "INSERT INTO orders VALUES(?,?,?,?,0)",

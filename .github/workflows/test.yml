@@ -19,7 +19,8 @@ jobs:
           python test_policy.py
           python test_model.py
           python test_live.py http://127.0.0.1:8021
-          python evaluate.py http://127.0.0.1:8021
+          python test_groups.py http://127.0.0.1:8021
+          python evaluate.py
           python browser_check.py
   postgres:
     runs-on: ubuntu-latest
@@ -45,4 +46,5 @@ jobs:
           python -m uvicorn app:app &
           for i in {1..50}; do curl -sf http://127.0.0.1:8000/health && break || sleep .3; done
           python test_live.py
-          python evaluate.py
+          python test_groups.py
+          python evaluate.py http://127.0.0.1:8000

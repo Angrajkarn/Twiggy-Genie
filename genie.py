@@ -48,6 +48,7 @@ def restrictions(t, f):
         f.pop("min_spice", None)
         f["max_spice"] = 2
     elif re.search("spicy|teekha|tikha", t):
+        f.pop("max_spice", None)
         f["min_spice"] = 4
     avoid = set(f.get("exclude_allergens", []))
     if re.search(r"\b(no|avoid|without|exclude|allerg(?:ic|y))\b", t):
@@ -82,6 +83,59 @@ def restrictions(t, f):
     return f
 
 
+def canonical(text):
+    """Map common Romanised Hindi food, edit and budget phrases to planner terms."""
+    text = " ".join(text.lower().strip(" .!?").split())
+    for pattern, replacement in [
+        (r"\b(?:moongfali|mungfali|groundnuts?)\b", "peanut"),
+        (r"\b(?:doodh|dudh)\b", "dairy"),
+        (r"\b(?:anda|ande)\b", "egg"),
+        (r"\bbina (peanut|dairy|soy|egg|gluten)(?: ke)?\b", r"without \1"),
+        (r"\b(peanut|dairy|soy|egg|gluten) (?:nahi|nahin|mat daalna)\b", r"without \1"),
+        (r"\bkam (?:teekha|tikha|mirch)\b", "less spicy"),
+        (r"\b(?:teekhi?|teekha|tikha|tikhi|chatpata)\b", "spicy"),
+        (r"\b(?:shakahari|shaakahari)\b", "vegetarian"),
+        (r"\b(?:meetha|mitha)\b", "dessert"),
+        (r"\b(?:nashta|naashta)\b", "breakfast"),
+        (
+            r"\b(ek|do|teen|char|chaar|paanch|\d+) (?:kar do|kardo|karna)$",
+            r"make it \1",
+        ),
+        (r"\b(?:mujhe|mere liye|please) (ek|do|teen|chaar|\d+)\b", r"order \1"),
+        (
+            r"\b(?:teen|chaar|paanch|char)\b",
+            lambda m: {
+                "teen": "three",
+                "chaar": "four",
+                "char": "four",
+                "paanch": "five",
+            }[m[0]],
+        ),
+        (
+            r"₹?\s*(\d+)\s*(?:rs\.?|rupaye|rupees?)?\s*(?:ke andar|se kam|ke neeche)\b",
+            r" under \1",
+        ),
+        (r"\b(?:haan|han|ha) (?:kar do|order karo|order kar do|confirm karo)$", "haan"),
+    ]:
+        text = re.sub(pattern, replacement, text)
+    return " ".join(text.split())
+
+
+def meal_choices(text, choices):
+    """Prefer a meal category only when an eligible option exists."""
+    for meal, terms in [
+        ("breakfast", "dosa|upma|idli|vada|paratha|sprouts"),
+        ("lunch", "biryani|thali|rice|salad|bowl|khichdi"),
+        ("snack", "chaat|roll|puri|pav|dabeli|vada"),
+        ("dinner", "biryani|thali|paneer|dal |rice|noodles|khichdi"),
+    ]:
+        if meal in text:
+            return [
+                x for x in choices if re.search(terms, x["name"].lower())
+            ] or choices
+    return choices
+
+
 def quantity(t):
     nums = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ek": 1, "do": 2}
     m = re.search(
@@ -97,7 +151,7 @@ async def turn(message, emit):
         _, data = await mcp.call_tool(name, kw)
         return data
 
-    t = " ".join(message.lower().strip(" .!?").split())
+    t = canonical(message)
     with account() as (db, u, p, items):
         pending = u["pending"]
         filters = json.loads(u["limits"]) if items else {}
@@ -132,11 +186,23 @@ async def turn(message, emit):
     if t in ("clear", "clear cart", "empty cart", "clear my cart"):
         await call("add_to_cart", dish_id="", mode="clear")
         return "Cart cleared."
-    if t in ("usual", "my usual", "order my usual", "reorder"):
+    usual = t in (
+        "usual",
+        "my usual",
+        "order my usual",
+        "reorder",
+        "mera usual",
+        "same as last time",
+        "repeat my last order",
+        "wahi fir se",
+    )
+    if usual:
         with account() as (db, *_):
-            if not db.execute(
-                "SELECT 1 FROM orders WHERE owner=?", (uid.get(),)
-            ).fetchone():
+            previous = db.execute(
+                "SELECT id FROM orders WHERE owner=? AND cancelled=0 ORDER BY created DESC LIMIT 1",
+                (uid.get(),),
+            ).fetchone()
+            if not previous:
                 return "You have no past orders yet. What would you like to try?"
     cart = await call("view_cart")
     lines = cart["items"]
@@ -150,12 +216,21 @@ async def turn(message, emit):
     if edit and not lines:
         return "Which dish would you like me to change?"
     if edit:
+        if swap and re.search("less spicy|milder", t):
+            filters.pop("min_spice", None)
         targets = [
             x
             for x in lines
             if any(w in x["name"].lower().split() for w in t.split() if w in WORDS)
         ]
         if len(lines) == 1:
+            source = re.split(" for | with ", t)[0]
+            if re.search(r"\b(swap|remove|replace)\b", t) and any(
+                w in WORDS and w not in lines[0]["name"].lower() for w in source.split()
+            ):
+                return (
+                    "I can’t find that item in your cart. Which dish should I change?"
+                )
             targets = lines
         if len(targets) != 1:
             return "Which dish would you like me to change?"
@@ -176,10 +251,10 @@ async def turn(message, emit):
             ):
                 return "That exceeds your limit. Would you like a smaller quantity?"
             await call("add_to_cart", dish_id=old["id"], quantity=q, mode="set")
-    if t in ("usual", "my usual", "order my usual", "reorder"):
+    if usual:
         if lines:
             return "Would you like to clear your cart before reordering?"
-        last = await call("track_order")
+        last = await call("track_order", order_id=previous["id"])
         if last["status"] == "CANCELLED":
             return "Your last order was cancelled. What would you like instead?"
         for line in last["cart"]["items"]:
@@ -311,7 +386,7 @@ async def turn(message, emit):
                         "Send the dish name to select it."
                     )
             return "I can’t find a match within your food restrictions, location and budget. Would you like a different dish?"
-        best = await choose(message, choices, emit=emit)
+        best = await choose(message, meal_choices(t, choices), emit=emit)
         if not edit and re.match(
             r"^(suggest|recommend|show me|find me|what do you recommend)\b", t
         ):

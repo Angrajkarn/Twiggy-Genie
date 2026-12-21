@@ -39,3 +39,15 @@ Ask for chicken biryani for two in Delhi. The city has no Biryani category. Wide
 The same FastAPI entry point is used on Vercel. PostgreSQL replaces SQLite when a database URL is configured. A transaction-scoped advisory lock serializes schema bootstrap. Each cart transaction locks its owner row with SELECT FOR UPDATE before reading state, including nonce redemption. SQL parameters are bound separately. No model request is made inside a database transaction. The in-process chat locks coordinate one worker only. Parallel conversations on different instances can supersede previews and require a new review. They cannot redeem one nonce twice. Use a pooled database near the deployment region. For high concurrency, move synchronous database calls off the event loop and add distributed conversation serialization.
 
 Optional model ranking occurs after mandatory filters. Its only function schema is select_dish. The result is checked against the eligible shortlist, then the normal commerce operation revalidates profile policy. Only the affirmative-turn branch can place an order. CI uses a mock provider and tests SQLite and PostgreSQL separately.
+
+## Shared carts
+
+A host with a nonempty cart issues one random 15-minute invitation. Only the digest is stored. The URL fragment carries the invitation and the client removes it from the address bar. No login token or delivery address is shared. The host can replace or revoke the invitation. A signed-in participant in the same city can list eligible choices and add servings. This narrowly scoped HTTP feature does not change the eight-tool MCP contract.
+
+The server locks the owner row and rechecks the invitation inside the transaction. It intersects dietary and allergen policies, applies the host’s saved filters and remaining budget, validates the whole cart, and invalidates any pending approval. Concurrent additions and checkout therefore serialize. Guests cannot place, remove or cancel a host order. After checkout any outstanding link is invalid.
+
+## Walkthrough prompts
+
+- **Where does consent live?** The server binds the five-minute nonce to a user and invalidates it on mutations. Genie consumes it only after an affirmative turn. Test the race by running `python test_policy.py`.
+- **When does Genie ask?** “Make it two” without a unique target needs clarification. The same phrase after a one-item preview is an edit, subject to the current cap. Ranking never decides consent.
+- **What changed after an evaluation failure?** For the Delhi biryani miss, the second search retains the constraints and suggests another chicken dish without adding it. The strict target still counts as missed.

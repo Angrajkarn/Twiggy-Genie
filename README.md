@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[Live Genie](https://twiggy-genie-tau.vercel.app) · [Health](https://twiggy-genie-tau.vercel.app/health) · [Architecture](ARCHITECTURE.md) · [Evaluation](evaluation.txt)
+
 [![Checkout checks](https://github.com/Angrajkarn/Twiggy-Genie/actions/workflows/test.yml/badge.svg)](https://github.com/Angrajkarn/Twiggy-Genie/actions/workflows/test.yml)
 
 Order simulated meals from a web chat or a Streamable HTTP MCP client. The same eight tools serve both. Includes 120 restaurants and 3,000 dishes from the supplied Twiggy v1 dataset. No payment credentials, delivery provider or LLM key required.
@@ -22,11 +24,37 @@ Try Bengaluru, vegetarian, peanut allergy, ₹1,000 budget.
 1. Ask “Order spicy dosa.”
 2. Say “Make it two”, then “Swap for something less spicy.”
 3. Check servings, delivery address, ETA and total. Say “yes” to place the simulated order.
-4. Watch the status change or type “cancel my order” within 30 seconds. “My usual” replays the latest non-cancelled purchase if it is the latest order.
+4. Watch the status change or type “cancel my order” within 30 seconds. “My usual” replays the latest non-cancelled purchase even if the most recent order was cancelled.
 
 The microphone fills the message box for review. Enable **Read aloud** for speech output. Browser support and microphone permission vary. Recognition may use the browser vendor’s service. Try “ek dosa chahiye”, “kuch teekha” and “haan” for limited Hinglish.
 
+## Demo for reviewers
+
+Use one city and a fresh profile per test. The deployed service uses Neon PostgreSQL and Gemini-assisted ranking when several dishes qualify. A trace entry with the model name indicates a verified choice. The normal local development setup requires no model key.
+
+| Brief | Where to check |
+| --- | --- |
+| M1 | Sign in, create a profile and reload. Session, profile, cart and history endpoints live in [app.py](app.py). |
+| M2 | [commerce.py](commerce.py) loads the original IDs. [server.py](server.py) implements tools, filters, travel time and lifecycle. |
+| M3 | Connect below and run [test_live.py](test_live.py) against a disposable local deployment. |
+| M4 | [genie.py](genie.py) resolves edits, asks questions and previews before checkout. [recommendation.py](recommendation.py) restricts model selection. |
+| M5 | [test_policy.py](test_policy.py) covers the simulator clock, budget, expiry, concurrency and dietary labels. The live suite checks injection, cross-user access, closed restaurants and a second confirmation. |
+| M6 | Run `python evaluate.py` for the full isolated evaluation. |
+| G1–G3 | Watch the trace, request “my usual” after ordering, then refresh during delivery to resume tracking. |
+
+### Group orders and suggestions
+
+1. Start with a Bengaluru profile and a ₹1,600 cap. Add a masala dosa and select **Invite friends**. Copy the private link.
+2. Open it in a different browser profile or private window. Sign in or create a demo in the same city. Choose an eligible dish. The host sees the addition on refocus or within 15 seconds.
+3. Only the host can review and confirm. Every addition invalidates the old preview. **End sharing** revokes the link. It also expires after 15 minutes, on replacement, cart emptying, restaurant change or checkout.
+
+Links are add-only. Each added dish must satisfy both participants’ profiles. A friend’s restrictions apply to their selection, not to previously added items or future selections by others. Shared food and cross-contact require independent checks.
+
+The time-aware suggestion uses India Standard Time. Try “Mujhe ek teekha dosa chahiye, 300 rupaye ke andar, bina moongfali ke” or “do kar do”. Say “haan” only after checking the preview. Speech controls depend on browser support. There is no weather service.
+
 ## Connect an MCP client
+
+Production base URL is `https://twiggy-genie-tau.vercel.app`. Use `POST /api/eval/token` and Streamable HTTP at `/mcp` on the same origin. No Vercel sign-in is required. For local testing use `http://127.0.0.1:8000`.
 
 Create a fresh test user. The response contains a bearer token valid for 24 hours.
 
@@ -37,6 +65,21 @@ curl -sS http://127.0.0.1:8000/api/eval/token \
 ```
 
 In MCP Inspector choose **Streamable HTTP**, URL `http://127.0.0.1:8000/mcp`, and set the header `Authorization: Bearer <token>`. Connect, list tools and use the sequence below. The automated client in [test_live.py](test_live.py) also performs initialization, schema discovery and actual network calls with the official Python SDK. For remote use, replace the origin with your HTTPS deployment. Clients must support a custom bearer header. OAuth discovery is not implemented.
+
+The Inspector CLI also works. This read-only example needs curl, Python and Node.js. Use a temporary test profile and avoid sharing the bearer value.
+
+```bash
+BASE=https://twiggy-genie-tau.vercel.app
+TOKEN=$(curl -fsS "$BASE/api/eval/token" -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' \
+  | python -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+npx -y @modelcontextprotocol/inspector@2.20.0 --cli "$BASE/mcp" --transport http \
+  --header "Authorization: Bearer $TOKEN" --method tools/list
+npx -y @modelcontextprotocol/inspector@2.20.0 --cli "$BASE/mcp" --transport http \
+  --header "Authorization: Bearer $TOKEN" --method tools/call --tool-name search_restaurants \
+  --tool-arg min_spice=4 --tool-arg max_price=299 --tool-arg max_eta_minutes=30
+unset TOKEN
+```
 
 | Tool | Example arguments | Result |
 | --- | --- | --- |
@@ -62,22 +105,26 @@ Run these commands in a second activated shell with a disposable local server ru
 ```sh
 python test_policy.py
 python test_live.py
+python test_groups.py
 python evaluate.py
 ```
 
-The latter two accept an optional origin argument. The [CI workflow](.github/workflows/test.yml) also runs [Chromium checks](browser_check.py) at 1280×800 and 390×844 on port 8021.
+The standalone evaluation starts its own disposable database and loopback server. Passing an origin to the evaluator runs first-turn checks only. Use a dedicated test deployment. It still creates users and carts. The [CI workflow](.github/workflows/test.yml) also runs [Chromium checks](browser_check.py) at 1280×800 and 390×844 on port 8021.
 
 | Local HTTP run, 40 provided prompts | Measured |
 | --- | ---: |
 | Successful tasks | 36/40 (90%) |
 | Detected constraint violations | 0 |
-| Mean planner calls | 3.00 |
-| Mean chat round trip | 5.99 ms |
+| Verified simulated checkouts | 17 |
+| Mean planner calls | 3.42 |
+| Mean chat round trip | 9.46 ms |
 | Model API spend | $0 |
 
 [Per-intent output](evaluation.txt) · [Evaluation code](evaluate.py) · [Architecture and walkthrough](ARCHITECTURE.md)
 
-Timing covers the streamed chat HTTP request on loopback, excluding account setup, independent cart verification and user think time. Costs exclude compute and hosting. Each sample starts with a fresh user. The scorer checks the first turn through preview, clarification or refusal, never fabricating consent. It checks the resulting cart against diet, allergens, price and the spicy ETA case. Separate tests exercise confirmation, placement, isolation, expiry, replay, race conditions and delivery. This is a template-heavy sample set with repeated prompts across cities. It does not predict hidden-test performance.
+The isolated run disables external ranking. The $0 figure covers model API usage only. The live service can incur provider costs. Runs against a model-enabled origin report unmetered cost rather than assuming zero. Timing sums streamed chat round trips, excluding server startup, token creation and independent verification. Tool counts include the confirmation turn when applicable.
+
+Each prompt gets a fresh profile. The script verifies the initial response and cart before sending synthetic approval in its isolated server. It compares each order snapshot with the reviewed cart and checks that checkout emptied it. The other 19 successes are clarifications, warnings, safe refusals or alternatives. These 40 examples repeat several templates. Hidden-test performance is unknown.
 
 **Misses** were 15 and 29 (chicken biryani in Delhi and Pune), and 20 and 34 (desserts in Mumbai and Hyderabad). These cuisine categories are absent in those cities. Initially the reply was generic. Genie now suggests available chicken alternatives within budget or asks whether to switch dessert category. It leaves the cart untouched. These remain misses because the requested preview was unavailable. Sample 5 earns credit for the budget warning and follow-up question. Sample 6 earns credit for clarifying the unknown restaurant. The live suite separately exercises the injected R007 menu and a real high-value checkout.
 

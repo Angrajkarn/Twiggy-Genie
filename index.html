@@ -37,7 +37,7 @@ hr{border:none;border-top:1px solid #eee7e0;margin:20px 0}.row{justify-content:s
 <path fill="#e58e14" d="M99 2l4 10 10 4-10 4-4 10-4-10-10-4 10-4zM13 12l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/></svg>
 <h1>What are you<br><em>craving today?</em></h1>
 <div class="sub">Tell me a dish, a budget, or how soon you’d like to eat.</div>
-<div id="chips"><button>Spicy veg under ₹300</button><button>Masala dosa</button><button>Something sweet</button><button>My usual</button></div></div>
+<div id="chips"><button>Spicy veg under ₹300</button><button>Masala dosa</button><button>Something sweet</button><button>My usual</button><button id="meal">Suggest a meal</button></div></div>
 </article>
 <div id="quick"></div>
 <footer><input id="msg" maxlength="500" aria-label="Order request" placeholder="Try “a light Jain lunch”"><button id="mic" aria-label="Speak" title="Speak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button><button id="send" class="primary" aria-label="Send" style="font-size:20px">↑</button></footer>
@@ -45,7 +45,7 @@ hr{border:none;border-top:1px solid #eee7e0;margin:20px 0}.row{justify-content:s
 <aside><div class="row"><h2>Your cart</h2><span id="count" class="pill">0 items</span></div>
 <div id="basket"></div><div id="empty"><b>Ready when you are</b><small>Your picks will appear here.</small></div>
 <hr><div class="row"><b>Total</b><b id="total">₹0</b></div>
-<div id="prefs" class="sub"></div><div id="actions" hidden><hr><div class="row"><button id="clear">Clear</button><button id="review" class="primary">Review cart</button></div></div>
+<button id="join" hidden>Shared menu</button><div id="prefs" class="sub"></div><div id="actions" hidden><hr><div class="row line"><button id="share">Invite friends</button><button id="endInvite">End sharing</button></div><div class="row"><button id="clear">Clear</button><button id="review" class="primary">Review cart</button></div></div>
 <details id="history" hidden><summary>Recent orders</summary><div id="orders"></div></details><hr><small>Diet and allergy checks use catalogue labels. Cross-contact is unknown.</small></aside></main>
 <dialog id="dialog"><form id="auth"><div class="row"><h2 id="title">Set your preferences</h2><button type="button" id="close">×</button></div>
 <div id="profileFields"><div class="row"><label>Delivery city<select id="town"><option>Bengaluru</option><option>Chennai</option><option>Delhi</option><option>Hyderabad</option><option>Mumbai</option><option>Pune</option></select></label>
@@ -57,6 +57,12 @@ hr{border:none;border-top:1px solid #eee7e0;margin:20px 0}.row{justify-content:s
 <button type="button" id="guest" class="primary">Start demo</button></div>
 <label for="email" id="emailLabel">Email address</label><input type="email" autocomplete="username" id="email" placeholder="Email" required><label for="pass" id="passLabel">Password</label><input type="password" autocomplete="new-password" id="pass" placeholder="Password · 10+ characters" minlength="10" required>
 <div role="alert" id="err"></div><button class="primary" id="register">Create account</button><button type="button" id="toggle">Already registered? Log in</button></form></dialog>
+<dialog id="group">
+<div class="row"><h2 id="groupTitle">Group order</h2><button id="closeGroup" aria-label="Close group order">×</button></div>
+<div id="hostControls"><p>Friends in your city can add eligible dishes for 15 minutes. Only you can confirm the order. Creating another link replaces this one.</p>
+<input id="inviteUrl" readonly aria-label="Invitation link" style="width:100%;padding:10px"><button class="primary line" id="copyLink">Copy link</button></div>
+<div id="friendControls"><p>Choose a dish to add to your friend’s order. Both profiles’ food restrictions apply to your selection.</p><div id="sharedMenu"></div></div>
+<p id="groupStatus" role="status"></p></dialog>
 <script>
 const $=id=>document.getElementById(id)
 let signedIn=false,temporary=false,login=false,busy=false,draft='',watching=new Set()
@@ -72,8 +78,16 @@ async function api(path,body){
  }
  return res
 }
+let cartVersion=null
 async function sync(cart){
  if(!cart)cart=await (await api('tools/view_cart',{})).json()
+ const next=JSON.stringify(cart.items.map(x=>[x.id,x.quantity]))
+ if(cartVersion!==null&&next!==cartVersion&&!busy){
+  $('quick').replaceChildren()
+  node($('feed'),'div','Your cart changed. Review the new total before confirming.','bubble')
+  bottom()
+ }
+ cartVersion=next
  const box=$('basket');box.replaceChildren()
  $('empty').hidden=!!cart.items.length;$('actions').hidden=!cart.items.length
  $('count').textContent=cart.items.reduce((s,x)=>s+x.quantity,0)+' items'
@@ -137,6 +151,7 @@ async function enter(guest){
   await setup()
   if(!signedIn)throw Error('Enable cookies to sign in.')
   channel?.postMessage('login');$('dialog').close()
+  if(invitation && !draft)await joinGroup()
   if(draft)send(draft);draft=''
  }catch(e){$('err').textContent=e.message}finally{$('register').disabled=$('guest').disabled=false}
 }
@@ -198,7 +213,7 @@ $('send').onclick=()=>send($('msg').value);$('msg').onkeydown=e=>{if(e.key==='En
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
 $('mic').hidden=!Speech
 $('mic').onclick=()=>{
- const rec=new Speech();rec.lang='en-IN';rec.onresult=e=>{$('msg').value=e.results[0][0].transcript}
+ const rec=new Speech();rec.lang='en-IN';rec.onerror=()=>{node($('feed'),'div','Voice input unavailable. Check microphone permission or type your request.','bubble');bottom()};rec.onresult=e=>{$('msg').value=e.results[0][0].transcript}
  rec.onstart=()=>$('mic').classList.add('pill');rec.onend=()=>$('mic').classList.remove('pill');rec.start()
 }
 sessionStorage.removeItem('token')
@@ -216,4 +231,67 @@ async function refreshCart(){
 }
 window.addEventListener('focus',refreshCart)
 setInterval(refreshCart,15000)
+let invitation=location.hash.startsWith('#join=')?location.hash.slice(6):''
+if(invitation)history.replaceState(null,'',location.pathname)
+const group=$('group')
+function groupView(title,host){
+ $('groupTitle').textContent=title
+ $('hostControls').hidden=!host
+ $('friendControls').hidden=host
+ $('groupStatus').textContent=''
+ if(!group.open)group.showModal()
+}
+$('share').onclick=async()=>{
+ groupView('Invite friends',true)
+ $('inviteUrl').value=''
+ $('copyLink').disabled=true
+ try{
+  const {invite}=await (await api('group/invite',{})).json()
+  $('inviteUrl').value=location.origin+'/#join='+invite
+  $('copyLink').disabled=false
+ }catch(e){$('groupStatus').textContent=e.message}
+}
+$('copyLink').onclick=async()=>{
+ try{
+  await navigator.clipboard.writeText($('inviteUrl').value)
+  $('groupStatus').textContent='Link copied.'
+ }catch{$('inviteUrl').select();$('groupStatus').textContent='Copy the selected link.'}
+}
+$('endInvite').onclick=async()=>{
+ try{await api('group/close',{});$('inviteUrl').value='';group.close()}
+ catch(e){$('groupStatus').textContent=e.message}
+}
+$('closeGroup').onclick=()=>group.close()
+async function joinGroup(){
+ if(!invitation)return
+ if(!signedIn){mode(false);$('dialog').showModal();$('title').textContent='Join a group order';return}
+ groupView('Join a group order',false)
+ const menu=$('sharedMenu')
+ menu.replaceChildren()
+ $('groupStatus').textContent='Checking the menu…'
+ try{
+  const result=await (await api('group/menu',{invite:invitation})).json()
+  $('groupTitle').textContent=result.restaurant
+  $('groupStatus').textContent=result.dishes.length?'Only the host can confirm checkout.':'No matching dishes within the remaining budget.'
+  for(const d of result.dishes){
+   const row=node(menu,'div','','row line')
+   const desc=node(row,'div',d.name+' · ₹'+d.price)
+   node(desc,'small',d.veg_type+' · '+(d.allergens.join(', ')||'No listed allergens'))
+   const add=node(row,'button','Add')
+   add.onclick=async()=>{
+    add.disabled=true
+    try{
+     await api('group/add',{invite:invitation,dish_id:d.id})
+     add.textContent='Added'
+     $('groupStatus').textContent=d.name+' added to the host’s cart.'
+    }catch(e){$('groupStatus').textContent=e.message;add.disabled=false}
+   }
+  }
+ }catch(e){$('groupStatus').textContent=e.message}
+}
+$('join').hidden=!invitation
+$('join').onclick=joinGroup
+ready.then(joinGroup)
+const hour=Number(new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Asia/Kolkata'}).format(new Date()))
+$('meal').textContent='Suggest '+(hour<6?'a late-night snack':hour<11?'breakfast':hour<16?'lunch':hour<18?'an evening snack':'dinner')
 </script></body></html>

@@ -18,6 +18,7 @@ from commerce import account
 from fastapi.exceptions import RequestValidationError
 from starlette.concurrency import run_in_threadpool
 from genie import turn
+from groups import router as group_router
 
 remote = mcp.streamable_http_app()
 
@@ -98,6 +99,9 @@ def home():
 def health():
     return {
         "ok": True,
+        "model_enabled": bool(
+            os.getenv("GENIE_LLM_KEY") and os.getenv("GENIE_LLM_MODEL")
+        ),
         "storage": "postgres" if URL else "temporary" if DEMO else "sqlite",
     }
 
@@ -299,4 +303,5 @@ async def events(key: str, request: Request):
     )
 
 
+app.include_router(group_router)
 app.mount("/", remote)
