@@ -13,6 +13,7 @@ from commerce import (
     account,
     allowed,
     basket,
+    checked_cart,
     database,
     digest,
     normalize,
@@ -116,7 +117,7 @@ def visit(data: Link):
                 )
             items[dish.id] = items.get(dish.id, 0) + data.quantity
             try:
-                basket(p, items)
+                checked_cart(p, items, limits)
             except ValueError as exc:
                 raise HTTPException(409, str(exc))
             db.execute(

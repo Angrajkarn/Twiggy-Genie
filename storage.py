@@ -64,7 +64,30 @@ def initialize():
             owner INTEGER PRIMARY KEY REFERENCES users(id), dish TEXT NOT NULL,
             servings INTEGER NOT NULL, limits TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL)"""
         )
+        db.execute("""CREATE TABLE IF NOT EXISTS rate_limits(
+            bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires BIGINT NOT NULL)""")
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS clarifications(
+            binding TEXT PRIMARY KEY, limits TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL)"""
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS limit_expiry ON rate_limits(expires)")
         db.execute("CREATE INDEX IF NOT EXISTS history ON orders(owner,created)")
 
 
 initialize()
+
+
+def admit(bucket, maximum, now):
+    # A single upsert serializes requests across workers at the minute boundary.
+    expires = (int(now) // 60 + 1) * 60
+    with database() as db:
+        row = db.execute(
+            """INSERT INTO rate_limits VALUES (?,1,?)
+            ON CONFLICT(bucket) DO UPDATE SET
+            hits=CASE WHEN rate_limits.expires<excluded.expires THEN 1 ELSE rate_limits.hits+1 END,
+            expires=excluded.expires RETURNING hits""",
+            (bucket, expires),
+        ).fetchone()
+        if row["hits"] == 1:
+            db.execute("DELETE FROM rate_limits WHERE expires<?", (expires - 60,))
+    return 0 if row["hits"] <= maximum else expires - int(now)

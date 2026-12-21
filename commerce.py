@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from storage import database, URL
 
 uid = ContextVar("authenticated_user")
+expected_cart = ContextVar("expected_cart_state", default=None)
+proposed_limits = ContextVar("cart_constraints", default=None)
 CENTRES = dict(
     Bengaluru=(12.9716, 77.5946),
     Mumbai=(19.076, 72.8777),
@@ -66,6 +68,16 @@ class Profile(BaseModel):
             self.lat, self.lng = CENTRES[self.city]
         self.allergens = normalize(self.allergens)
         return self
+
+    def is_centre(self):
+        return (self.lat, self.lng) == CENTRES[self.city]
+
+    def check_local(self):
+        lat, lng = CENTRES[self.city]
+        if distance(self.lat, self.lng, lat, lng) > 60:
+            raise ValueError(
+                "Choose a delivery pin within 60 km of the selected city centre."
+            )
 
 
 class Restaurant(BaseModel):
@@ -128,13 +140,17 @@ for dish in D.values():
     MENUS[dish.restaurant_id].append(dish)
 
 
-def travel(p, r):
-    a, b = map(math.radians, (p.lat, r.lat))
+def distance(lat, lng, other_lat, other_lng):
+    a, b = map(math.radians, (lat, other_lat))
     h = (
         math.sin((a - b) / 2) ** 2
-        + math.cos(a) * math.cos(b) * math.sin(math.radians(p.lng - r.lng) / 2) ** 2
+        + math.cos(a) * math.cos(b) * math.sin(math.radians(lng - other_lng) / 2) ** 2
     )
-    return math.ceil(2 * 6371 * math.asin(math.sqrt(h)) * 60 / 25)
+    return 2 * 6371 * math.asin(math.sqrt(min(1, h)))
+
+
+def travel(p, r):
+    return math.ceil(distance(p.lat, p.lng, r.lat, r.lng) * 60 / 25)
 
 
 def allowed(d, diet, avoid):
@@ -206,3 +222,33 @@ def account():
             (uid.get(),),
         ).fetchone()
         yield db, u, Profile.model_validate_json(u["profile"]), json.loads(u["cart"])
+
+
+def checked_cart(p, items, limits):
+    """Enforce the active request on the complete proposed basket."""
+    cart = basket(p, items)
+    if cart.total > limits.get("cap", p.budget):
+        raise ValueError("That exceeds your limit. Would you like a smaller quantity?")
+    if cart.eta_minutes > limits.get("max_eta_minutes", 10000):
+        raise ValueError(
+            "That exceeds your delivery time. Would you like a faster dish?"
+        )
+    if cart.restaurant and cart.restaurant.rating < limits.get("min_rating", 0):
+        raise ValueError("This restaurant is below your rating limit.")
+    avoid = normalize(limits.get("exclude_allergens", []))
+    for line in cart.items:
+        if not allowed(line, limits.get("diet", p.diet), avoid) or (
+            limits.get("veg") and line.veg_type != "veg"
+        ):
+            raise ValueError(
+                "That conflicts with your diet or allergens. Which dish should I replace?"
+            )
+        if (
+            not limits.get("min_spice", 1)
+            <= line.spice_level
+            <= limits.get("max_spice", 5)
+        ):
+            raise ValueError(
+                "The cart conflicts with your spice preference. Which dish should I replace?"
+            )
+    return cart

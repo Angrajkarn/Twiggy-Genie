@@ -3,10 +3,34 @@ import os
 from unittest import IsolatedAsyncioTestCase, main
 from unittest.mock import patch
 import httpx
-from recommendation import choose
+from recommendation import choose, usage_event
+import time
 
 
 class Ranking(IsolatedAsyncioTestCase):
+    def test_usage(self):
+        data = {
+            "usage": {
+                "prompt_tokens": 1000,
+                "completion_tokens": 10,
+                "prompt_tokens_details": {"cached_tokens": 100},
+            }
+        }
+        self.assertAlmostEqual(
+            usage_event("gemini-3.1-flash-lite", data, time.perf_counter())["usage"][
+                "estimated_usd"
+            ],
+            0.0002425,
+        )
+        self.assertIsNone(
+            usage_event("other", data, time.perf_counter())["usage"]["estimated_usd"]
+        )
+        self.assertIsNone(
+            usage_event("gemini-3.1-flash-lite", {}, time.perf_counter())["usage"][
+                "estimated_usd"
+            ]
+        )
+
     @patch.dict(os.environ, GENIE_LLM_KEY="mock", GENIE_LLM_MODEL="mock")
     async def test_bounded_selection(self):
         choices = [

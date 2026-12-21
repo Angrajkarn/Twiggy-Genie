@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import secrets
-from storage import HOSTED, DEMO, URL, INTEGRITY_ERRORS
+from storage import admit, HOSTED, DEMO, URL, INTEGRITY_ERRORS
 import time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
@@ -74,6 +74,29 @@ async def authenticate(request: Request, call_next):
         uid.set(owner)
         request.state.digest = digest(token)
     request.state.web = web
+    if path in ("/api/signup", "/api/login", "/api/eval/token", "/api/chat"):
+        ip = request.client.host if request.client else "local"
+        if HOSTED:
+            ip = request.headers.get("x-vercel-forwarded-for", ip).split(",")[0].strip()
+        quota = {
+            "/api/signup": 30,
+            "/api/login": 30,
+            "/api/eval/token": 180,
+            "/api/chat": 240,
+        }
+        buckets = [(ip, quota[path])]
+        if path == "/api/chat":
+            buckets.append(("user-" + str(owner), 60))
+        for identity, maximum in buckets:
+            retry = await run_in_threadpool(
+                admit, digest(path + "|" + identity), maximum, time.time()
+            )
+            if retry:
+                return JSONResponse(
+                    {"detail": f"Too many requests. Retry in {retry} seconds."},
+                    429,
+                    headers={"Retry-After": str(retry)},
+                )
     response = await call_next(request)
     if path == "/api/logout" and web:
         response.delete_cookie(COOKIE, secure=HOSTED, httponly=True, samesite="strict")
@@ -139,6 +162,11 @@ def derive(password, salt):
 
 @app.post("/api/eval/token")
 def fresh(profile: Profile, request: Request):
+    if request.state.web:
+        try:
+            profile.check_local()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     with database() as db:
         user = db.execute(
             "INSERT INTO users(profile) VALUES(?) RETURNING id",
@@ -149,6 +177,11 @@ def fresh(profile: Profile, request: Request):
 
 @app.post("/api/signup")
 def signup(data: Registration, request: Request):
+    if request.state.web:
+        try:
+            data.profile.check_local()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
     if DEMO:
         raise HTTPException(503, "Temporary demo only. Select Start demo.")
     salt = secrets.token_bytes(16)
@@ -197,6 +230,33 @@ def profile():
         return p
 
 
+class Delivery(BaseModel):
+    address: str = Field(min_length=1, max_length=200)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
+
+
+@app.post("/api/delivery")
+def update_delivery(data: Delivery):
+    with account() as (db, _, profile, _items):
+        try:
+            updated = Profile.model_validate(
+                {**profile.model_dump(), **data.model_dump()}
+            )
+            updated.check_local()
+        except ValueError as exc:
+            raise HTTPException(
+                422, "Check your address and both coordinates within the delivery area."
+            ) from exc
+        db.execute(
+            "UPDATE users SET profile=?, pending=NULL,nonce=NULL,second=0 WHERE id=?",
+            (updated.model_dump_json(), uid.get()),
+        )
+        db.execute("DELETE FROM alternatives WHERE owner=?", (uid.get(),))
+        db.execute("DELETE FROM invites WHERE owner=?", (uid.get(),))
+        return updated
+
+
 @app.get("/api/state")
 def state():
     from commerce import basket
@@ -208,6 +268,7 @@ def state():
         ).fetchall()
         return {
             "profile": p,
+            "city_centre": p.is_centre(),
             "guest": u["email"] is None,
             "cart": basket(p, items),
             "orders": [resolve(db, row["id"]) for row in orders],
@@ -224,6 +285,8 @@ async def commerce(name: str, params: dict):
 
 
 class Chat(BaseModel):
+    conversation_id: str | None = Field(None, min_length=1, max_length=80)
+    preview_ref: str | None = Field(None, max_length=64)
     message: str = Field(min_length=1, max_length=500)
 
 
@@ -231,13 +294,19 @@ locks = [asyncio.Lock() for i in range(128)]
 
 
 @app.post("/api/chat")
-async def chat(data: Chat):
+async def chat(data: Chat, request: Request):
     queue = asyncio.Queue()
 
     async def plan():
         try:
             async with locks[uid.get() % len(locks)]:
-                reply = await turn(data.message, queue.put)
+                reply = await turn(
+                    data.message,
+                    queue.put,
+                    request.state.digest + ":" + (data.conversation_id or ""),
+                    data.preview_ref,
+                    request.state.web or bool(data.conversation_id),
+                )
         except (ToolError, ValueError) as exc:
             reply = str(exc).split(": ", 1)[-1]
             await queue.put({"error": reply})

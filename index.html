@@ -45,12 +45,23 @@ hr{border:none;border-top:1px solid #eee7e0;margin:20px 0}.row{justify-content:s
 <aside><div class="row"><h2>Your cart</h2><span id="count" class="pill">0 items</span></div>
 <div id="basket"></div><div id="empty"><b>Ready when you are</b><small>Your picks will appear here.</small></div>
 <hr><div class="row"><b>Total</b><b id="total">₹0</b></div>
-<button id="join" hidden>Shared menu</button><div id="prefs" class="sub"></div><div id="actions" hidden><hr><div class="row line"><button id="share">Invite friends</button><button id="endInvite">End sharing</button></div><div class="row"><button id="clear">Clear</button><button id="review" class="primary">Review cart</button></div></div>
+<button id="join" hidden>Shared menu</button><div id="prefs" class="sub"></div><button id="delivery" hidden></button><div id="actions" hidden><hr><div class="row line"><button id="share">Invite friends</button><button id="endInvite">End sharing</button></div><div class="row"><button id="clear">Clear</button><button id="review" class="primary">Review cart</button></div></div>
 <details id="history" hidden><summary>Recent orders</summary><div id="orders"></div></details><hr><small>Diet and allergy checks use catalogue labels. Cross-contact is unknown.</small></aside></main>
+<dialog id="pinDialog"><form id="pinForm"><h2>Delivery details</h2>
+<label>Address<input id="pinAddress" required maxlength="200"></label>
+<small>Enter both coordinates or leave both blank for city-centre estimates. Saving ends group sharing and resets checkout approval.</small>
+<div class="row"><label>Latitude<input id="pinLat" type="number" step="any" min="-90" max="90"></label>
+<label>Longitude<input id="pinLng" type="number" step="any" min="-180" max="180"></label></div>
+<button id="gps" type="button">Use current location</button>
+<small role="status" id="pinStatus"></small>
+<div class="row"><button type="button" id="pinClose">Cancel</button><button class="primary">Save delivery details</button></div>
+</form></dialog>
 <dialog id="dialog"><form id="auth"><div class="row"><h2 id="title">Set your preferences</h2><button type="button" id="close">×</button></div>
 <div id="profileFields"><div class="row"><label>Delivery city<select id="town"><option>Bengaluru</option><option>Chennai</option><option>Delhi</option><option>Hyderabad</option><option>Mumbai</option><option>Pune</option></select></label>
 <label>Diet<select id="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option></select></label></div>
 <label>Delivery address<input id="address" placeholder="City centre"></label>
+<details><summary>Delivery coordinates (optional)</summary><small>Leave blank for city-centre ETA.</small>
+<div class="row"><label>Latitude<input id="lat" type="number" step="any"></label><label>Longitude<input id="lng" type="number" step="any"></label></div></details>
 <label>Budget in ₹<input type="number" id="budget" value="500" min="1" max="100000"></label>
 <label>Allergens, comma separated<input id="avoid" placeholder="e.g. peanut, dairy"></label>
 <small>Peanut, tree nut, gluten, soy, egg, shellfish, dairy</small>
@@ -102,11 +113,38 @@ async function sync(cart){
 const channel=window.BroadcastChannel?new BroadcastChannel('twiggy'):null
 if(channel)channel.onmessage=()=>location.reload()
 const terminal=status=>['CANCELLED','DELIVERED'].includes(status)
+function coord(id){return $(id).value===''?null:Number($(id).value)}
+$('gps').onclick=()=>{
+ if(!navigator.geolocation){$('pinStatus').textContent='Enter coordinates manually.';return}
+ $('pinStatus').textContent='Finding your location…'
+ navigator.geolocation.getCurrentPosition(({coords})=>{
+  $('pinLat').value=coords.latitude.toFixed(6)
+  $('pinLng').value=coords.longitude.toFixed(6)
+  $('pinStatus').textContent='Review your coordinates before saving.'
+ },()=>{$('pinStatus').textContent='Location unavailable. Enter coordinates manually.'},{timeout:10000})
+}
+$('pinClose').onclick=()=>$('pinDialog').close()
+$('pinForm').onsubmit=async e=>{
+ e.preventDefault()
+ try{
+  await api('delivery',{address:$('pinAddress').value,lat:coord('pinLat'),lng:coord('pinLng')})
+  channel?.postMessage('delivery');location.reload()
+ }catch(err){$('pinStatus').textContent=err.message}
+}
 async function setup(){
  const res=await fetch('/api/state',{headers:{'X-Twiggy-Client':'web'}})
  if(res.status===401)return
  if(!res.ok)throw Error('Unable to restore your session. Please retry.')
- const {profile:p,cart,orders,guest}=await res.json()
+ const {profile:p,cart,orders,guest,city_centre}=await res.json()
+ $('delivery').hidden=false
+ $('delivery').textContent=(city_centre?'City-centre ETA':'Pinned ETA')+' · Edit address'
+ $('delivery').onclick=()=>{
+  $('pinAddress').value=p.address
+  $('pinLat').value=city_centre?'':p.lat
+  $('pinLng').value=city_centre?'':p.lng
+  $('pinStatus').textContent=''
+  $('pinDialog').showModal()
+ }
  signedIn=true
  $('city').textContent=p.city
  $('prefs').textContent=(guest?'Demo · ':'')+p.diet+' · ₹'+p.budget+' limit'+(p.allergens.length?' · Avoid '+p.allergens.join(', '):'')
@@ -144,7 +182,7 @@ $('close').onclick=()=>$('dialog').close()
 $('dialog').onclose=()=>{$('pass').value=''}
 $('toggle').onclick=()=>mode(!login)
 async function enter(guest){
- const profile={diet:$('diet').value,city:$('town').value,address:$('address').value||'City centre',budget:+$('budget').value,allergens:$('avoid').value.split(',').map(s=>s.trim()).filter(Boolean)}
+ const profile={lat:coord('lat'),lng:coord('lng'),diet:$('diet').value,city:$('town').value,address:$('address').value||'City centre',budget:+$('budget').value,allergens:$('avoid').value.split(',').map(s=>s.trim()).filter(Boolean)}
  try{
   $('register').disabled=$('guest').disabled=true
   await api(guest?'eval/token':login?'login':'signup',guest?profile:{email:$('email').value,password:$('pass').value,...(login?{}:{profile})})
@@ -185,6 +223,8 @@ async function track(id){
   box.textContent='Tracking paused. Select the order in Recent orders to retry.'
  }finally{watching.delete(id)}
 }
+const conversation_id=crypto.randomUUID()
+let previewRef=null
 async function send(message){
  if(busy||!message.trim())return
  await ready
@@ -193,20 +233,26 @@ async function send(message){
  node($('feed'),'div',message,'bubble me')
  const trace=node($('feed'),'div','','trace'),reply=node($('feed'),'div','','bubble');bottom()
  try{
-  for await(const line of lines(await api('chat',{message}))){
+  const preview_ref=previewRef
+  previewRef=null
+  let nextRef=null
+  for await(const line of lines(await api('chat',{message,conversation_id,preview_ref}))){
    const event=JSON.parse(line)
    if(event.tool)trace.textContent+=(trace.textContent?' → ':'')+event.tool.replaceAll('_',' ')
-   if(event.alternative){
-    const pick=event.alternative
-    node($('quick'),'button','Add alternative · ₹'+pick.total).onclick=()=>send('Add alternative '+pick.dish_id)
+   if(event.alternative||event.suggestion){
+    const pick=event.alternative||event.suggestion
+    const action=event.suggestion?'Add suggestion':'Add alternative'
+    node($('quick'),'button',action+' · ₹'+pick.total).onclick=()=>send(action+' '+pick.dish_id)
     node($('quick'),'button','No thanks').onclick=()=>send('No thanks')
    }
+   if(event.preview_ref)nextRef=event.preview_ref
    if(event.ranking)trace.textContent+=' → '+event.ranking
    if(event.text)reply.textContent+=event.text
    if(event.order)track(event.order)
    bottom()
   }
   await sync()
+  previewRef=nextRef
   if(/say yes/i.test(reply.textContent))for(const s of ['Yes','No'])node($('quick'),'button',s).onclick=()=>send(s)
   if($('voice').checked&&window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(reply.textContent))
  }catch(e){reply.textContent=e.message}

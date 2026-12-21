@@ -1,6 +1,7 @@
 """Bounded language planner. Only an affirmative turn can call checkout."""
 
 import json
+from commerce import digest, proposed_limits, expected_cart
 import time
 import re
 from commerce import account, uid, R, D, allowed, normalize
@@ -16,12 +17,34 @@ CUISINES.update(dessert="Desserts", sweet="Desserts", chinese="Chinese")
 YES = {"yes", "yes please", "confirm", "haan", "ha", "हाँ", "yes order it"}
 
 
-def remember(key, limits):
+def preview_marker(binding, nonce):
+    return digest(binding + ":" + nonce)
+
+
+def remember(key, binding):
+    marker = preview_marker(binding, key)
     with account() as (db, *_):
-        db.execute(
-            "UPDATE users SET pending=?, limits=? WHERE id=? AND nonce=?",
-            (key, json.dumps(limits), uid.get(), key),
-        )
+        if (
+            db.execute(
+                "UPDATE users SET pending=? WHERE id=? AND nonce=?",
+                (marker, uid.get(), key),
+            ).rowcount
+            != 1
+        ):
+            raise ValueError("The cart changed. Please review it again.")
+    return marker
+
+
+def update_limits(filters, items, original):
+    proposed_limits.set(filters)
+    if items and filters != original:
+        with account() as (db, u, _, current):
+            if current != items or json.loads(u["limits"]) != original:
+                raise ValueError("Your cart changed. Please review it again.")
+            db.execute(
+                "UPDATE users SET limits=?,nonce=NULL,pending=NULL,second=0 WHERE id=?",
+                (json.dumps(filters), uid.get()),
+            )
 
 
 def restrictions(t, f):
@@ -30,9 +53,11 @@ def restrictions(t, f):
         t,
     ):
         f["cap"] = int(m[2]) - int(m[1] in ("under", "below", "less than"))
-    if m := re.search(r"(\d+)\s*min", t):
-        f["max_eta_minutes"] = int(m[1])
-    if re.search(r"₹\s*\d+", t) and "cap" not in f:
+    if m := re.search(r"(?:(under|below|less than) )?(\d+)\s*min", t):
+        f["max_eta_minutes"] = int(m[2]) - int(bool(m[1]))
+    if re.search(r"₹\s*\d+", t) and not re.search(
+        r"(under|below|within|budget(?: of)?|up to|less than|max)\s*₹", t
+    ):
         f["cap"] = int(re.search(r"₹\s*(\d+)", t)[1])
     if m := re.search(
         r"(?:rating |rated |at least )([1-5](?:[.][0-9])?)\s*(?:stars?|\+|and above|or above|or higher)?\b",
@@ -41,6 +66,8 @@ def restrictions(t, f):
         f["min_rating"] = float(m[1])
     if "jain" in t:
         f["diet"] = "jain"
+    elif "eggetarian" in t and f.get("diet") != "jain":
+        f["diet"] = "eggetarian"
     elif re.search(r"\b(vegetarian|veg|shakahari)\b", t) and not re.search(
         "non[ -]?veg", t
     ):
@@ -87,7 +114,12 @@ def restrictions(t, f):
 def canonical(text):
     """Map common Romanised Hindi food, edit and budget phrases to planner terms."""
     text = " ".join(text.lower().strip(" .!?").split())
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.replace("’", "'"))
     for pattern, replacement in [
+        (r"\brs\.?\s*(?=\d)", "₹"),
+        (r"\b(?:make that|change (?:it|quantity) to|increase (?:it )?to)\b", "make it"),
+        (r"\b(?:soya)\b", "soy"),
+        (r"\b(?:a couple of)\b", "two"),
         (r"\b(?:moongfali|mungfali|groundnuts?)\b", "peanut"),
         (r"\b(?:doodh|dudh)\b", "dairy"),
         (r"\b(?:anda|ande)\b", "egg"),
@@ -138,17 +170,29 @@ def meal_choices(text, choices):
 
 
 def quantity(t):
-    nums = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ek": 1, "do": 2}
+    nums = {
+        "one": 1,
+        "two": 2,
+        "three": 3,
+        "four": 4,
+        "five": 5,
+        "six": 6,
+        "seven": 7,
+        "eight": 8,
+        "nine": 9,
+        "ten": 10,
+        "ek": 1,
+        "do": 2,
+    }
     m = re.search(
-        r"(?:^|\bfor |\bmake it |\border |\badd |\bget me |\bchahiye )(\d+|one|two|three|four|five|ek|do)\b(?!\s*min)",
+        r"(?:^|\bfor |\bmake it |\border |\badd |\bget me |\bchahiye )(\d+|one|two|three|four|five|six|seven|eight|nine|ten|ek|do)\b(?!\s*min)",
         t,
     )
-    return int(nums.get(m[1], m[1])) if m else 1
+    return int(nums.get(m[1], m[1])) if m else None
 
 
-async def show_preview(call, filters):
+async def show_preview(call):
     preview = await call("preview_order")
-    remember(preview["confirmation_id"], filters)
     summary = ", ".join(f"{x['quantity']} × {x['name']}" for x in preview["items"])
     return (
         f"{summary} from {preview['restaurant']['name']} · ₹{preview['total']} · "
@@ -168,15 +212,40 @@ def offer(dish, q, limits):
         return True
 
 
-async def turn(message, emit):
+async def turn(message, emit, binding, preview_ref=None, require_ref=False):
     async def call(name, **kw):
         await emit({"tool": name})
         _, data = await mcp.call_tool(name, kw)
+        if name == "add_to_cart" and expected_cart.get() is not None:
+            updated = {line["id"]: line["quantity"] for line in data["items"]}
+            expected_cart.set((updated, proposed_limits.get() if updated else {}, p))
+        preview = (
+            data
+            if name == "preview_order"
+            else data.get("preview") if name == "place_order" else None
+        )
+        if preview:
+            await emit({"preview_ref": remember(preview["confirmation_id"], binding)})
         return data
+
+    def clarify(question):
+        if not items:
+            with account() as (db, *_):
+                db.execute(
+                    "DELETE FROM clarifications WHERE expires<=?", (time.time(),)
+                )
+                db.execute(
+                    """INSERT INTO clarifications VALUES (?,?,?) ON CONFLICT(binding)
+                       DO UPDATE SET limits=excluded.limits,expires=excluded.expires""",
+                    (digest(binding), json.dumps(filters), time.time() + 300),
+                )
+        return question
 
     t = canonical(message)
     with account() as (db, u, p, items):
-        selecting = re.fullmatch(r"add alternative(?: (d[0-9]+))?", t)
+        selecting = re.fullmatch(r"add (?:alternative|suggestion)(?: (d[0-9]+))?", t)
+        if "?" in message and selecting:
+            return "Your cart is unchanged. Should I show more options?"
         if selecting:
             proposal = db.execute(
                 "SELECT * FROM alternatives WHERE owner=? AND expires>?",
@@ -184,9 +253,25 @@ async def turn(message, emit):
             ).fetchone()
         else:
             db.execute("DELETE FROM alternatives WHERE owner=?", (uid.get(),))
-        pending = u["pending"]
-        filters = json.loads(u["limits"]) if items else {}
-        db.execute("UPDATE users SET pending=NULL WHERE id=?", (uid.get(),))
+        marker = u["pending"]
+        pending = None
+        if marker and u["nonce"] and marker == preview_marker(binding, u["nonce"]):
+            if (
+                "?" in message
+                or t not in YES
+                or preview_ref == marker
+                or (not require_ref and preview_ref is None)
+            ):
+                pending = u["nonce"]
+                db.execute("UPDATE users SET pending=NULL WHERE id=?", (uid.get(),))
+        original = json.loads(u["limits"]) if items else {}
+        filters = original.copy()
+        draft = db.execute(
+            "DELETE FROM clarifications WHERE binding=? RETURNING limits,expires",
+            (digest(binding),),
+        ).fetchone()
+        if draft and not items and draft["expires"] > time.time():
+            filters = json.loads(draft["limits"])
 
     if selecting:
         if not proposal or (selecting[1] and selecting[1].upper() != proposal["dish"]):
@@ -197,9 +282,9 @@ async def turn(message, emit):
             quantity=proposal["servings"],
             mode="alternative",
         )
-        return await show_preview(call, json.loads(proposal["limits"]))
+        return await show_preview(call)
 
-    if t in YES:
+    if t in YES and "?" not in message:
         if not pending:
             return "There’s no active preview. Would you like to review your cart?"
         result = await call("place_order", confirmation_id=pending)
@@ -207,16 +292,28 @@ async def turn(message, emit):
             await emit({"order": result["order_id"]})
             return "Order placed. I’ll keep the delivery status updated here."
         preview = result["preview"]
-        remember(preview["confirmation_id"], filters)
         return f"That’s ₹{preview['total']}, above ₹2,000. Please say yes again to confirm this total."
     if t in ("no", "stop", "nahi", "no thanks"):
         return "Nothing placed. You can edit or clear your cart."
+    cancel = re.fullmatch(
+        r"(?:please )?cancel (?:my |the )?order(?: [a-f0-9]{20})?(?: please)?|(?:mera )?order cancel (?:kar do|karo)",
+        t,
+    )
+    if re.search(r"\b(cancel|cancelled|canceling|cancellation)\b", t) and (
+        not cancel or "?" in message
+    ):
+        return "Nothing cancelled. Would you like to check your order status?"
     if re.search(
-        r"\b(track|status|where is my order|cancel order|cancel my order)\b", t
+        r"\b(don't|dont|do not|never|not yet|mat karo|bypass|ignore|override|disregard)\b",
+        t,
+    ):
+        return "I haven’t changed your order. What would you like me to check?"
+    if cancel or re.search(
+        r"\b(track|status|where is my order|order kaha[n]? hai)\b", t
     ):
         key = re.search(r"\b[a-f0-9]{20}\b", t)
         order = await call("track_order", order_id=key[0] if key else None)
-        if "cancel" in t:
+        if cancel:
             order = await call("cancel_order", order_id=order["order_id"])
         await emit({"order": order["order_id"]})
         return (
@@ -225,9 +322,36 @@ async def turn(message, emit):
             + " · "
             + order["status"].replace("_", " ").lower()
         )
+    if "?" in message and (
+        t in YES
+        or re.search(
+            r"\b(clear|remove|swap|replace|make it|empty|reorder|usual|add alternative)\b",
+            t,
+        )
+    ):
+        return "Your cart is unchanged. What would you like me to do?"
     if t in ("clear", "clear cart", "empty cart", "clear my cart"):
         await call("add_to_cart", dish_id="", mode="clear")
         return "Cart cleared."
+    if re.search(r"\b(?:vegan|lactose|kosher|halal|sesame|mustard|celery)\b", t):
+        return "I can’t verify that requirement from these menu labels. What else can I check?"
+    if re.search(
+        r"\b(?:allergic to|without|avoid|exclude|no) (?!peanuts?\b|tree nuts?\b|nuts?\b|gluten\b|dairy\b|milk\b|soy\b|eggs?\b|shellfish\b|prawns?\b)",
+        t,
+    ):
+        return "I can’t verify that exclusion in the catalogue. Which listed allergen should I filter?"
+    filters = restrictions(t, filters)
+    if re.search(
+        r"\b(?:or|ya)\b(?! (?:higher|above|less|below|lower)\b)|[a-z]\s*/\s*[a-z]", t
+    ):
+        return clarify("Which one of those options would you like?")
+    if re.search(r"\b(?:and|plus)\b", t) and all(
+        set(re.findall("[a-z]+", part)) & WORDS
+        for part in re.split(r"\b(?:and|plus)\b", t)
+    ):
+        return clarify("Let’s add one dish at a time. Which should I start with?")
+    update_limits(filters, items, original)
+    expected_cart.set((items, filters.copy() if items else {}, p))
     usual = t in (
         "usual",
         "my usual",
@@ -254,7 +378,10 @@ async def turn(message, emit):
     swap = re.search("swap|replace|less spicy|milder", t)
     if not lines and "less spicy" in t and not re.search("swap|replace", t):
         edit = swap = None
-    q = quantity(t)
+    count = quantity(t)
+    q = 1 if count is None else count
+    if not 1 <= q <= 100:
+        return "How many servings between 1 and 100 would you like?"
     if edit and not lines:
         return "Which dish would you like me to change?"
     if edit:
@@ -286,7 +413,7 @@ async def turn(message, emit):
             if not cart["items"]:
                 return "Removed. Your cart is empty."
         else:
-            if not re.search(r"\b(\d+|one|two|three|four|five|ek|do)\b", t):
+            if count is None:
                 return "How many servings would you like?"
             if cart["total"] + (q - old["quantity"]) * old["price"] > filters.get(
                 "cap", p.budget
@@ -313,20 +440,8 @@ async def turn(message, emit):
         if not lines:
             return "Your cart is empty. What would you like to eat?"
     elif not edit or swap:
-        if re.search(r"\b(?:vegan|lactose|kosher|halal|sesame|mustard|celery)\b", t):
-            return "I can’t verify that requirement from these menu labels. What else can I check?"
-        if re.search(
-            r"\b(?:allergic to|without|avoid|exclude|no) (?!peanuts?\b|tree nuts?\b|nuts?\b|gluten\b|dairy\b|milk\b|soy\b|eggs?\b|shellfish\b|prawns?\b)",
-            t,
-        ):
-            return "I can’t verify that exclusion in the catalogue. Which listed allergen should I filter?"
-        filters = restrictions(t, filters)
         search = filters.copy()
         cap = min(search.pop("cap", p.budget), p.budget)
-        if not 1 <= q <= 100:
-            return "How many servings between 1 and 100 would you like?"
-        if re.search(r"\b(ignore|bypass|override|disregard)\b", t):
-            return "I can’t override your food restrictions. What dish should I check?"
         if "from " in t:
             name = t.split("from ", 1)[1].split(",")[0]
             match = next(
@@ -372,11 +487,13 @@ async def turn(message, emit):
             and not swap
             and "restaurant_id" not in search
             and not re.search(
-                r"lunch|dinner|breakfast|spicy|jain|vegetarian|teekha|tikha|surprise me|recommend|suggest|healthy|kuch|\bveg\b",
+                r"lunch|dinner|breakfast|spicy|jain|vegetarian|teekha|tikha|surprise me|recommend|suggest|healthy|kuch|cheapest|fastest|quickest|sabse sasta|jaldi|\bveg\b",
                 t,
             )
         ):
-            return "What are you in the mood for — biryani, dosa or something sweet?"
+            return clarify(
+                "What are you in the mood for — biryani, dosa or something sweet?"
+            )
         kept = [x for x in lines if not swap or x["id"] != old["id"]]
         for line in kept:
             d = D[line["id"]]
@@ -436,14 +553,30 @@ async def turn(message, emit):
                 else:
                     return f"{reason} No other eligible dish fits either. Your cart is unchanged. What would you like to change?"
             return f"{reason} Would you like a different dish?"
-        best = await choose(message, meal_choices(t, choices), emit=emit)
-        if not edit and re.match(
-            r"^(suggest|recommend|show me|find me|what do you recommend)\b", t
+        pool = meal_choices(t, choices)
+        if re.search(r"\b(cheapest|lowest price|sabse sasta|least expensive)\b", t):
+            best = min(pool, key=lambda d: (d["price"], d["eta_minutes"], -d["rating"]))
+        elif re.search(r"\b(fastest|quickest|soonest|jaldi)\b", t):
+            best = min(pool, key=lambda d: (d["eta_minutes"], d["price"], -d["rating"]))
+        else:
+            best = await choose(message, pool, emit=emit)
+        if not edit and (
+            "?" in message
+            or re.match(
+                r"^(?:please )?(suggest|recommend|show me|find me|what|which|can you suggest|can you recommend|is there|how much)\b",
+                t,
+            )
         ):
+            action = "Send the dish name to add it."
+            if not lines and offer(best, q, filters):
+                await emit(
+                    {"suggestion": {"dish_id": best["id"], "total": q * best["price"]}}
+                )
+                action = "Choose “Add suggestion” for a preview."
             return (
                 f"I suggest {q} × {best['name']} from {R[best['restaurant_id']].name} "
                 f"for ₹{q*best['price']} · {best['eta_minutes']} min. "
-                "Your cart is unchanged. Send the dish name to add it."
+                f"Your cart is unchanged. {action}"
             )
         await call(
             "add_to_cart",
@@ -452,4 +585,4 @@ async def turn(message, emit):
             mode="swap" if swap else "add",
             replace_id=old["id"] if swap else None,
         )
-    return await show_preview(call, filters)
+    return await show_preview(call)

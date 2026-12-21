@@ -20,6 +20,7 @@ jobs:
           python test_model.py
           python test_live.py http://127.0.0.1:8021
           python test_groups.py http://127.0.0.1:8021
+          python test_regressions.py http://127.0.0.1:8021
           python evaluate.py
           python audit_availability.py
           python browser_check.py
@@ -48,4 +49,5 @@ jobs:
           for i in {1..50}; do curl -sf http://127.0.0.1:8000/health && break || sleep .3; done
           python test_live.py
           python test_groups.py
+          python test_regressions.py
           python evaluate.py http://127.0.0.1:8000

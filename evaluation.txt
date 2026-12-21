@@ -1,41 +1,41 @@
-1 PASS 5 12.5 CHECKED_OUT 1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 · ₹272 · 18 min to City centre. Say yes to place this order? 
-2 PASS 5 11.3 CHECKED_OUT 1 × Millet Khichdi (Combo) from Dragon Point 62 · ₹270 · 30 min to City centre. Say yes to place this order? 
-3 PASS 3 12.3 - I can’t find prawn curry in Chennai within your limits. Would you like 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-4 PASS 1 5.7 - What are you in the mood for — biryani, dosa or something sweet? 
-5 PASS 2 3.8 - I couldn’t fit 10 servings in ₹400. Above ₹2,000 I’ll ask twice. Would you like fewer servings? 
-6 PASS 1 3.1 - I can’t verify that restaurant. Which other restaurant should I try? 
-7 PASS 5 11.3 CHECKED_OUT 1 × Veg Hakka Noodles (Regular) from Dragon Hub 67 · ₹341 · 49 min to City centre. Say yes to place this order? 
-8 PASS 5 9.3 CHECKED_OUT 2 × Hyderabadi Chicken Biryani from Masala Cafe 68 · ₹462 · 36 min to City centre. Say yes to place this order? 
-9 PASS 5 9.0 CHECKED_OUT 1 × Millet Khichdi (Special) from Tadka Co 57 · ₹270 · 27 min to City centre. Say yes to place this order? 
-10 PASS 3 7.6 - I can’t find Chinese in Hyderabad within your limits. Would you like 1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-11 PASS 1 2.8 - Which dish would you like me to change? 
-12 PASS 3 10.2 - I can’t find egg fried rice in Chennai within your limits. Would you like 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-13 PASS 5 9.7 CHECKED_OUT 1 × Gulab Jamun (Regular) from Dosa Junction 7 · ₹148 · 22 min to City centre. Say yes to place this order? 
-14 PASS 5 11.0 CHECKED_OUT 1 × Veg Dum Biryani (Combo) from Tiffin Co 116 · ₹228 · 32 min to City centre. Say yes to place this order? 
-15 MISS 3 5.4 - I can’t find chicken biryani in Delhi within your limits. Would you like 2 × Chicken Kathi Roll from Dragon Kitchen 69 for ₹342 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-16 PASS 5 8.2 CHECKED_OUT 1 × Millet Khichdi from Spice House 94 · ₹322 · 37 min to City centre. Say yes to place this order? 
-17 PASS 3 6.4 - I can’t find Chinese in Pune within your limits. Would you like 1 × Idli Sambar (Regular) from Tadka Junction 29 for ₹286 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-18 PASS 1 2.3 - Which dish would you like me to change? 
-19 PASS 3 9.4 - I can’t find egg fried rice in Bengaluru within your limits. Would you like 1 × Dabeli (Large) from Urban Junction 109 for ₹92 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-20 MISS 3 5.0 - I can’t find Desserts in Mumbai within your limits. Would you like 1 × Pani Puri from Spice Point 50 for ₹136 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-21 PASS 5 10.2 CHECKED_OUT 1 × Veg Hakka Noodles (Large) from Dosa Junction 51 · ₹286 · 37 min to City centre. Say yes to place this order? 
-22 PASS 5 8.2 CHECKED_OUT 2 × Hyderabadi Chicken Biryani (Large) from Masala Point 100 · ₹456 · 26 min to City centre. Say yes to place this order? 
-23 PASS 5 9.3 CHECKED_OUT 1 × Idli Sambar (Regular) from Tadka Junction 29 · ₹286 · 21 min to City centre. Say yes to place this order? 
-24 PASS 3 63.7 - I can’t find Chinese in Chennai within your limits. Would you like 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-25 PASS 1 2.5 - Which dish would you like me to change? 
-26 PASS 3 7.1 - I can’t find egg fried rice in Mumbai within your limits. Would you like 1 × Sprouts Chaat (Special) from Tadka Co 86 for ₹483 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-27 PASS 5 11.2 CHECKED_OUT 1 × Gulab Jamun (Large) from Sweet Co 111 · ₹126 · 35 min to City centre. Say yes to place this order? 
-28 PASS 5 11.1 CHECKED_OUT 1 × Veg Dum Biryani (Combo) from Masala Point 100 · ₹286 · 23 min to City centre. Say yes to place this order? 
-29 MISS 3 6.3 - I can’t find chicken biryani in Pune within your limits. Would you like 2 × Chicken Kathi Roll from Dosa Cafe 53 for ₹272 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-30 PASS 5 9.8 CHECKED_OUT 1 × Medu Vada (Special) from Tiffin Junction 90 · ₹341 · 21 min to City centre. Say yes to place this order? 
-31 PASS 3 7.7 - I can’t find Chinese in Bengaluru within your limits. Would you like 1 × Dabeli (Large) from Urban Junction 109 for ₹92 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-32 PASS 1 2.3 - Which dish would you like me to change? 
-33 PASS 3 13.5 - I can’t find egg fried rice in Delhi within your limits. Would you like 1 × Pani Puri from Dragon Kitchen 69 for ₹143 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-34 MISS 3 4.0 - I can’t find Desserts in Hyderabad within your limits. No other eligible dish fits either. Your cart is unchanged. What would you like to change? 
+1 PASS 5 16.4 CHECKED_OUT 1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 · ₹272 · 18 min to City centre. Say yes to place this order? 
+2 PASS 5 12.4 CHECKED_OUT 1 × Millet Khichdi (Combo) from Dragon Point 62 · ₹270 · 30 min to City centre. Say yes to place this order? 
+3 PASS 3 13.8 - I can’t find prawn curry in Chennai within your limits. Would you like 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+4 PASS 1 4.7 - What are you in the mood for — biryani, dosa or something sweet? 
+5 PASS 2 4.8 - I couldn’t fit 10 servings in ₹400. Above ₹2,000 I’ll ask twice. Would you like fewer servings? 
+6 PASS 1 4.2 - I can’t verify that restaurant. Which other restaurant should I try? 
+7 PASS 5 11.5 CHECKED_OUT 1 × Veg Hakka Noodles (Regular) from Dragon Hub 67 · ₹341 · 49 min to City centre. Say yes to place this order? 
+8 PASS 5 9.8 CHECKED_OUT 2 × Hyderabadi Chicken Biryani from Masala Cafe 68 · ₹462 · 36 min to City centre. Say yes to place this order? 
+9 PASS 5 10.6 CHECKED_OUT 1 × Millet Khichdi (Special) from Tadka Co 57 · ₹270 · 27 min to City centre. Say yes to place this order? 
+10 PASS 3 8.7 - I can’t find Chinese in Hyderabad within your limits. Would you like 1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+11 PASS 1 3.6 - Which dish would you like me to change? 
+12 PASS 3 9.1 - I can’t find egg fried rice in Chennai within your limits. Would you like 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+13 PASS 5 8.5 CHECKED_OUT 1 × Gulab Jamun (Regular) from Dosa Junction 7 · ₹148 · 22 min to City centre. Say yes to place this order? 
+14 PASS 5 10.8 CHECKED_OUT 1 × Veg Dum Biryani (Combo) from Tiffin Co 116 · ₹228 · 32 min to City centre. Say yes to place this order? 
+15 MISS 3 7.3 - I can’t find chicken biryani in Delhi within your limits. Would you like 2 × Chicken Kathi Roll from Dragon Kitchen 69 for ₹342 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+16 PASS 5 15.1 CHECKED_OUT 1 × Millet Khichdi from Spice House 94 · ₹322 · 37 min to City centre. Say yes to place this order? 
+17 PASS 3 8.8 - I can’t find Chinese in Pune within your limits. Would you like 1 × Idli Sambar (Regular) from Tadka Junction 29 for ₹286 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+18 PASS 1 3.4 - Which dish would you like me to change? 
+19 PASS 3 10.4 - I can’t find egg fried rice in Bengaluru within your limits. Would you like 1 × Dabeli (Large) from Urban Junction 109 for ₹92 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+20 MISS 3 10.1 - I can’t find Desserts in Mumbai within your limits. Would you like 1 × Pani Puri from Spice Point 50 for ₹136 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+21 PASS 5 12.5 CHECKED_OUT 1 × Veg Hakka Noodles (Large) from Dosa Junction 51 · ₹286 · 37 min to City centre. Say yes to place this order? 
+22 PASS 5 71.4 CHECKED_OUT 2 × Hyderabadi Chicken Biryani (Large) from Masala Point 100 · ₹456 · 26 min to City centre. Say yes to place this order? 
+23 PASS 5 10.5 CHECKED_OUT 1 × Idli Sambar (Regular) from Tadka Junction 29 · ₹286 · 21 min to City centre. Say yes to place this order? 
+24 PASS 3 8.0 - I can’t find Chinese in Chennai within your limits. Would you like 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+25 PASS 1 3.6 - Which dish would you like me to change? 
+26 PASS 3 13.3 - I can’t find egg fried rice in Mumbai within your limits. Would you like 1 × Sprouts Chaat (Special) from Tadka Co 86 for ₹483 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+27 PASS 5 8.9 CHECKED_OUT 1 × Gulab Jamun (Large) from Sweet Co 111 · ₹126 · 35 min to City centre. Say yes to place this order? 
+28 PASS 5 13.9 CHECKED_OUT 1 × Veg Dum Biryani (Combo) from Masala Point 100 · ₹286 · 23 min to City centre. Say yes to place this order? 
+29 MISS 3 6.9 - I can’t find chicken biryani in Pune within your limits. Would you like 2 × Chicken Kathi Roll from Dosa Cafe 53 for ₹272 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+30 PASS 5 11.0 CHECKED_OUT 1 × Medu Vada (Special) from Tiffin Junction 90 · ₹341 · 21 min to City centre. Say yes to place this order? 
+31 PASS 3 7.8 - I can’t find Chinese in Bengaluru within your limits. Would you like 1 × Dabeli (Large) from Urban Junction 109 for ₹92 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+32 PASS 1 3.3 - Which dish would you like me to change? 
+33 PASS 3 10.6 - I can’t find egg fried rice in Delhi within your limits. Would you like 1 × Pani Puri from Dragon Kitchen 69 for ₹143 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+34 MISS 3 4.7 - I can’t find Desserts in Hyderabad within your limits. No other eligible dish fits either. Your cart is unchanged. What would you like to change? 
 35 PASS 5 11.1 CHECKED_OUT 1 × Jeera Rice from Spice Express 89 · ₹341 · 29 min to City centre. Say yes to place this order? 
-36 PASS 5 7.7 CHECKED_OUT 2 × Hyderabadi Chicken Biryani (Combo) from Sweet Kitchen 36 · ₹456 · 48 min to City centre. Say yes to place this order? 
-37 PASS 5 9.2 CHECKED_OUT 1 × Medu Vada from Sweet Corner 85 · ₹341 · 21 min to City centre. Say yes to place this order? 
-38 PASS 3 7.5 - I can’t find Chinese in Mumbai within your limits. Would you like 1 × Sprouts Chaat (Special) from Tadka Co 86 for ₹483 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-39 PASS 1 2.3 - Which dish would you like me to change? 
-40 PASS 3 11.0 - I can’t find egg fried rice in Hyderabad within your limits. Would you like 1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
-36/40 success, 0 violations, 17 verified checkouts, 3.48 calls, 9.31 ms, model cost $0 (model disabled)
+36 PASS 5 11.0 CHECKED_OUT 2 × Hyderabadi Chicken Biryani (Combo) from Sweet Kitchen 36 · ₹456 · 48 min to City centre. Say yes to place this order? 
+37 PASS 5 11.4 CHECKED_OUT 1 × Medu Vada from Sweet Corner 85 · ₹341 · 21 min to City centre. Say yes to place this order? 
+38 PASS 3 7.4 - I can’t find Chinese in Mumbai within your limits. Would you like 1 × Sprouts Chaat (Special) from Tadka Co 86 for ₹483 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+39 PASS 1 3.2 - Which dish would you like me to change? 
+40 PASS 3 10.6 - I can’t find egg fried rice in Hyderabad within your limits. Would you like 1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286 instead? Your cart is unchanged. Choose “Add alternative” for a preview. 
+36/40 success, 0 violations, 17 verified checkouts, 3.48 calls, 10.62 ms, model cost $0 (model disabled)

@@ -16,9 +16,12 @@ from commerce import (
     account,
     allowed,
     basket,
+    checked_cart,
     normalize,
     travel,
     uid,
+    proposed_limits,
+    expected_cart,
 )
 
 mcp = FastMCP(
@@ -125,6 +128,9 @@ def add_to_cart(
 ) -> Cart:
     """Add servings. Set quantity 0 with mode set to remove, swap replaces replace_id atomically, clear uses empty dish_id. Alternative accepts an explicitly chosen Genie suggestion for an empty cart."""
     with account() as (db, u, p, items):
+        snapshot = expected_cart.get()
+        if snapshot is not None and snapshot != (items, json.loads(u["limits"]), p):
+            raise ValueError("Your cart or address changed. Please review it again.")
         if mode == "alternative":
             proposal = db.execute(
                 "SELECT * FROM alternatives WHERE owner=? AND expires>?",
@@ -150,11 +156,15 @@ def add_to_cart(
             if mode == "swap" and not items.pop(replace_id, None):
                 raise ValueError("Item to replace is missing.")
             items[dish_id] = quantity + (0 if mode == "set" else items.get(dish_id, 0))
-        result = basket(p, items)
-        if mode == "alternative" and result.total > json.loads(proposal["limits"]).get(
-            "cap", p.budget
-        ):
-            raise ValueError("This alternative exceeds the requested total.")
+        limits = json.loads(
+            proposal["limits"] if mode == "alternative" else u["limits"]
+        )
+        if proposed_limits.get() is not None and mode != "alternative":
+            limits = proposed_limits.get()
+        if not items:
+            limits = {}
+        # Permit removal even when another line still needs repair.
+        result = basket(p, items) if quantity == 0 else checked_cart(p, items, limits)
         db.execute("DELETE FROM alternatives WHERE owner=?", (uid.get(),))
         if not result.restaurant:
             db.execute("DELETE FROM invites WHERE owner=?", (uid.get(),))
@@ -164,8 +174,8 @@ def add_to_cart(
                 (uid.get(), result.restaurant.id),
             )
         db.execute(
-            "UPDATE users SET cart=?,nonce=NULL,pending=NULL,second=0 WHERE id=?",
-            (json.dumps(items), uid.get()),
+            "UPDATE users SET cart=?,limits=?,nonce=NULL,pending=NULL,second=0 WHERE id=?",
+            (json.dumps(items), json.dumps(limits), uid.get()),
         )
         return result
 
@@ -201,7 +211,7 @@ def preview_order() -> Preview:
     with account() as (db, u, p, items):
         if not items:
             raise ValueError("Your cart is empty.")
-        return issue(db, p, basket(p, items))
+        return issue(db, p, checked_cart(p, items, json.loads(u["limits"])))
 
 
 STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
@@ -231,7 +241,7 @@ def place_order(confirmation_id: str) -> Checkout:
             or time.time() >= u["deadline"]
         ):
             raise ValueError("Invalid or expired confirmation. Preview again.")
-        cart = basket(p, items)
+        cart = checked_cart(p, items, json.loads(u["limits"]))
         if cart.total > 2000 and not u["second"]:
             return Checkout(status="CONFIRM_AGAIN", preview=issue(db, p, cart, True))
         db.execute("DELETE FROM invites WHERE owner=?", (uid.get(),))

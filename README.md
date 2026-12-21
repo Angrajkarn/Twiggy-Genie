@@ -98,6 +98,13 @@ Show the preview and ask for consent before placing. Above ₹2,000, ask again u
 
 Profiles accept Bengaluru, Mumbai, Delhi, Pune, Hyderabad or Chennai. Diet values are veg, jain, eggetarian and nonveg. Allergen labels are peanut, tree_nut, dairy, gluten, soy, shellfish and egg. Optional address, lat and lng fields allow a delivery point. Address text alone uses city-centre coordinates. The budget defaults to ₹500 and is a hard cap. Prices are final INR with no added fees. Allergen checks cover catalogue labels only. Cross-contact and ingredient omissions are unknown.
 
+## Chat and delivery checks
+
+- Ask “dosa or paneer under ₹300” and then answer “dosa”. Genie keeps those filters for the next reply for five minutes. Try “suggest the fastest dosa” or “suggest the cheapest dosa”. On an empty cart **Add suggestion** selects the exact dish for review.
+- Open **Edit address** to set a delivery pin or use location with permission. A blank pair uses the city centre. Updating delivery through `POST /api/delivery` takes `address` and optional `lat`, `lng`, ends sharing and invalidates approval. Web pins must be within 60 km of the selected city centre.
+- A browser chat sends a per-page `conversation_id` and returns the streamed `preview_ref` on confirmation. Bearer chat clients can opt into this flow. A plain bearer conversation is scoped to one login. Always use a new reference for a second confirmation above ₹2,000. MCP retains its separate confirmation ID contract.
+- Per minute per IP, the app allows 30 signups, 30 login attempts, 180 test accounts and 240 chat turns. Chat also allows 60 turns per user. A 429 response includes Retry-After.
+
 ## Reproduce the evaluation
 
 Run these commands in a second activated shell with a disposable local server running. Tests create simulated accounts and orders.
@@ -106,6 +113,8 @@ Run these commands in a second activated shell with a disposable local server ru
 python test_policy.py
 python test_live.py
 python test_groups.py
+python test_regressions.py
+python test_model.py
 python evaluate.py
 python audit_availability.py
 ```
@@ -118,7 +127,7 @@ The standalone evaluation starts its own disposable database and loopback server
 | Detected constraint violations | 0 |
 | Verified simulated checkouts | 17 |
 | Mean planner calls | 3.48 |
-| Mean chat round trip | 9.31 ms |
+| Mean chat round trip | 10.62 ms |
 | Model API spend | $0 |
 
 [Per-intent output](evaluation.txt) · [Evaluation code](evaluate.py) · [Architecture and walkthrough](ARCHITECTURE.md)
@@ -155,6 +164,10 @@ For an HTTPS container host, mount a persistent volume writable by the container
 Import the GitHub repository with the FastAPI preset. Use the root directory, Python 3.12 and the default build command. The configured region is Mumbai. For full functionality, attach a dedicated pooled PostgreSQL database with TLS to the project as `TWIGGY_DATABASE_URL` or `DATABASE_URL`. The database role needs permission to create the `twiggy` schema and tables. Use separate database branches for preview and production. Redeploy after environment changes. Keep credentials in the Vercel environment settings.
 
 Check `/health` for `"storage":"postgres"` before submitting. Without a database, Vercel runs a temporary demo in /tmp with registration disabled. Demo users and carts can disappear between requests on different instances. Use only synthetic data there. A public judge endpoint requires externally accessible HTTPS and a persistent database. Verify with `python test_live.py https://YOUR-HOST` and `python evaluate.py https://YOUR-HOST` against a dedicated test deployment.
+
+### Measuring live ranking
+
+Run `python probe_model.py https://twiggy-genie-tau.vercel.app` to create a temporary session, request one recommendation, verify the cart stays empty and log out. The demo account persists. An enabled provider can charge for this request. Look for a usage event with model latency and reported input and output tokens. The estimate for gemini-3.1-flash-lite uses [standard paid rates](https://ai.google.dev/gemini-api/docs/pricing) of $0.25 per million input tokens, $0.025 cached and $1.50 output. Missing counts and unknown models produce a null estimate. Actual invoices depend on the provider and tier.
 
 ### Optional language model
 

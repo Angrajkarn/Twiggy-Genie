@@ -35,6 +35,15 @@ class Policy(unittest.TestCase):
         uid.set(self.owner)
         add_to_cart("D0001")
 
+    def test_atomic_limit(self):
+        from storage import admit
+
+        key = "test-" + str(self.owner)
+        with ThreadPoolExecutor(8) as executor:
+            waits = list(executor.map(lambda _: admit(key, 3, 121), range(8)))
+        self.assertEqual(sorted(waits), [0] * 3 + [59] * 5)
+        self.assertEqual(admit(key, 3, 180), 0)
+
     def test_expiry_and_budget(self):
         with self.assertRaises(ValueError):
             add_to_cart("D0001")
