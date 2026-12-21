@@ -21,6 +21,7 @@ jobs:
           python test_live.py http://127.0.0.1:8021
           python test_groups.py http://127.0.0.1:8021
           python evaluate.py
+          python audit_availability.py
           python browser_check.py
   postgres:
     runs-on: ubuntu-latest

@@ -107,17 +107,18 @@ python test_policy.py
 python test_live.py
 python test_groups.py
 python evaluate.py
+python audit_availability.py
 ```
 
 The standalone evaluation starts its own disposable database and loopback server. Passing an origin to the evaluator runs first-turn checks only. Use a dedicated test deployment. It still creates users and carts. The [CI workflow](.github/workflows/test.yml) also runs [Chromium checks](browser_check.py) at 1280×800 and 390×844 on port 8021.
 
 | Local HTTP run, 40 provided prompts | Measured |
 | --- | ---: |
-| Successful tasks | 36/40 (90%) |
+| Original task success | 36/40 (90%) |
 | Detected constraint violations | 0 |
 | Verified simulated checkouts | 17 |
-| Mean planner calls | 3.42 |
-| Mean chat round trip | 9.46 ms |
+| Mean planner calls | 3.48 |
+| Mean chat round trip | 9.31 ms |
 | Model API spend | $0 |
 
 [Per-intent output](evaluation.txt) · [Evaluation code](evaluate.py) · [Architecture and walkthrough](ARCHITECTURE.md)
@@ -126,7 +127,19 @@ The isolated run disables external ranking. The $0 figure covers model API usage
 
 Each prompt gets a fresh profile. The script verifies the initial response and cart before sending synthetic approval in its isolated server. It compares each order snapshot with the reviewed cart and checks that checkout emptied it. The other 19 successes are clarifications, warnings, safe refusals or alternatives. These 40 examples repeat several templates. Hidden-test performance is unknown.
 
-**Misses** were 15 and 29 (chicken biryani in Delhi and Pune), and 20 and 34 (desserts in Mumbai and Hyderabad). These cuisine categories are absent in those cities. Initially the reply was generic. Genie now suggests available chicken alternatives within budget or asks whether to switch dessert category. It leaves the cart untouched. These remain misses because the requested preview was unavailable. Sample 5 earns credit for the budget warning and follow-up question. Sample 6 earns credit for clarifying the unknown restaurant. The live suite separately exercises the injected R007 menu and a real high-value checkout.
+### Unavailable requests and follow-up tests
+
+**Original task success remains 36/40.** The supplied catalogue has no chicken biryani in Delhi or Pune and no dessert menus in Mumbai or Hyderabad. The four misses remain in the original score. Sample 5 earns credit for a budget warning and follow-up question. Sample 6 earns credit for clarifying the unverified restaurant. Other tests directly exercise injected menu data and high-value checkout.
+
+**Supplementary handling coverage is 40/40**, including four audited no-match paths. [The audit](audit_availability.py) runs the unchanged scorer, independently scans the original CSV rows, then tests recovery only for requests with no eligible exact match. A missing available item still fails. This is a separate engineering check, not the challenge score. [View the run](availability.txt).
+
+| Intent | Verified behavior |
+| --- | --- |
+| 15 and 29 | No local chicken biryani. Offer two portions of another chicken dish with the exact price. |
+| 20 | No Mumbai dessert. Offer a clearly named alternative under ₹150 respecting the tree nut exclusion. |
+| 34 | No suitable Hyderabad dish under ₹150. Ask what to change and leave the cart empty. |
+
+In the first three cases, the isolated test verifies that “yes” alone cannot order a substitute and declining revokes the offer. It then requests the suggestion again, explicitly selects it, checks the exact dish, quantity and total in the new preview, and confirms separately. No alternative is added without a selection. No seed rows or original expectations were modified.
 
 ## Deployment
 

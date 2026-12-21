@@ -120,11 +120,25 @@ def get_menu(restaurant_id: str) -> Menu:
 def add_to_cart(
     dish_id: str,
     quantity: Annotated[int, Field(ge=0, le=100, strict=True)] = 1,
-    mode: Literal["add", "set", "swap", "clear"] = "add",
+    mode: Literal["add", "set", "swap", "clear", "alternative"] = "add",
     replace_id: str | None = None,
 ) -> Cart:
-    """Add servings. Set quantity 0 with mode set to remove, swap replaces replace_id atomically, clear uses empty dish_id."""
+    """Add servings. Set quantity 0 with mode set to remove, swap replaces replace_id atomically, clear uses empty dish_id. Alternative accepts an explicitly chosen Genie suggestion for an empty cart."""
     with account() as (db, u, p, items):
+        if mode == "alternative":
+            proposal = db.execute(
+                "SELECT * FROM alternatives WHERE owner=? AND expires>?",
+                (uid.get(), time.time()),
+            ).fetchone()
+            if (
+                items
+                or not proposal
+                or proposal["dish"] != dish_id
+                or proposal["servings"] != quantity
+            ):
+                raise ValueError(
+                    "That suggestion is no longer available. Search again."
+                )
         if mode == "clear":
             items.clear()
         elif mode == "set" and quantity == 0:
@@ -137,6 +151,11 @@ def add_to_cart(
                 raise ValueError("Item to replace is missing.")
             items[dish_id] = quantity + (0 if mode == "set" else items.get(dish_id, 0))
         result = basket(p, items)
+        if mode == "alternative" and result.total > json.loads(proposal["limits"]).get(
+            "cap", p.budget
+        ):
+            raise ValueError("This alternative exceeds the requested total.")
+        db.execute("DELETE FROM alternatives WHERE owner=?", (uid.get(),))
         if not result.restaurant:
             db.execute("DELETE FROM invites WHERE owner=?", (uid.get(),))
         else:

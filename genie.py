@@ -1,6 +1,7 @@
 """Bounded language planner. Only an affirmative turn can call checkout."""
 
 import json
+import time
 import re
 from commerce import account, uid, R, D, allowed, normalize
 from server import mcp
@@ -145,6 +146,28 @@ def quantity(t):
     return int(nums.get(m[1], m[1])) if m else 1
 
 
+async def show_preview(call, filters):
+    preview = await call("preview_order")
+    remember(preview["confirmation_id"], filters)
+    summary = ", ".join(f"{x['quantity']} × {x['name']}" for x in preview["items"])
+    return (
+        f"{summary} from {preview['restaurant']['name']} · ₹{preview['total']} · "
+        f"{preview['eta_minutes']} min to {preview['address']}. Say yes to place this order?"
+    )
+
+
+def offer(dish, q, limits):
+    with account() as (db, _, p, items):
+        if items:
+            return False
+        db.execute("DELETE FROM alternatives WHERE owner=?", (uid.get(),))
+        db.execute(
+            "INSERT INTO alternatives VALUES (?,?,?,?,?)",
+            (uid.get(), dish["id"], q, json.dumps(limits), time.time() + 300),
+        )
+        return True
+
+
 async def turn(message, emit):
     async def call(name, **kw):
         await emit({"tool": name})
@@ -153,9 +176,28 @@ async def turn(message, emit):
 
     t = canonical(message)
     with account() as (db, u, p, items):
+        selecting = re.fullmatch(r"add alternative(?: (d[0-9]+))?", t)
+        if selecting:
+            proposal = db.execute(
+                "SELECT * FROM alternatives WHERE owner=? AND expires>?",
+                (uid.get(), time.time()),
+            ).fetchone()
+        else:
+            db.execute("DELETE FROM alternatives WHERE owner=?", (uid.get(),))
         pending = u["pending"]
         filters = json.loads(u["limits"]) if items else {}
         db.execute("UPDATE users SET pending=NULL WHERE id=?", (uid.get(),))
+
+    if selecting:
+        if not proposal or (selecting[1] and selecting[1].upper() != proposal["dish"]):
+            return "There’s no matching active suggestion. What should I search for?"
+        await call(
+            "add_to_cart",
+            dish_id=proposal["dish"],
+            quantity=proposal["servings"],
+            mode="alternative",
+        )
+        return await show_preview(call, json.loads(proposal["limits"]))
 
     if t in YES:
         if not pending:
@@ -361,31 +403,39 @@ async def turn(message, emit):
         if not choices:
             if q >= 10:
                 return f"I couldn’t fit {q} servings in ₹{cap}. Above ₹2,000 I’ll ask twice. Would you like fewer servings?"
-            if cuisine == "Desserts":
-                return "I can’t find a local dessert within your limits. Would you like to try another category?"
-            if query or cuisine:
+            requested = query or cuisine or "that dish"
+            reason = f"I can’t find {requested} in {p.city} within your limits."
+            if (query or cuisine) and not lines and not swap:
                 search.pop("cuisine", None)
                 safe = await call(
                     "search_restaurants",
                     query="chicken" if "chicken" in query else "",
                     **search,
                 )
-                other = next(
-                    (
-                        d
-                        for r in safe["restaurants"]
-                        for d in r["dishes"]
-                        if not swap or d["id"] != old["id"]
-                    ),
-                    None,
-                )
-                if other:
-                    return (
-                        f"I can’t find that within your restrictions and local availability. "
-                        f"Would you like {q} × {other['name']} for ₹{q*other['price']} instead? "
-                        "Send the dish name to select it."
+                options = [dish for r in safe["restaurants"] for dish in r["dishes"]]
+                if options:
+                    other = max(
+                        options,
+                        key=lambda d: (d["rating"], -d["eta_minutes"], -d["price"]),
                     )
-            return "I can’t find a match within your food restrictions, location and budget. Would you like a different dish?"
+                    if offer(other, q, filters):
+                        await emit(
+                            {
+                                "alternative": {
+                                    "dish_id": other["id"],
+                                    "quantity": q,
+                                    "total": q * other["price"],
+                                }
+                            }
+                        )
+                        return (
+                            f"{reason} Would you like {q} × {other['name']} from {R[other['restaurant_id']].name} "
+                            f"for ₹{q*other['price']} instead? Your cart is unchanged. "
+                            "Choose “Add alternative” for a preview."
+                        )
+                else:
+                    return f"{reason} No other eligible dish fits either. Your cart is unchanged. What would you like to change?"
+            return f"{reason} Would you like a different dish?"
         best = await choose(message, meal_choices(t, choices), emit=emit)
         if not edit and re.match(
             r"^(suggest|recommend|show me|find me|what do you recommend)\b", t
@@ -402,10 +452,4 @@ async def turn(message, emit):
             mode="swap" if swap else "add",
             replace_id=old["id"] if swap else None,
         )
-    preview = await call("preview_order")
-    remember(preview["confirmation_id"], filters)
-    summary = ", ".join(f"{x['quantity']} × {x['name']}" for x in preview["items"])
-    return (
-        f"{summary} from {preview['restaurant']['name']} · ₹{preview['total']} · "
-        f"{preview['eta_minutes']} min to {preview['address']}. Say yes to place this order?"
-    )
+    return await show_preview(call, filters)

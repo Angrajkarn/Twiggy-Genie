@@ -59,6 +59,11 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS invites(
           owner INTEGER PRIMARY KEY REFERENCES users(id), digest TEXT UNIQUE,
           restaurant TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL)""")
+        db.execute(
+            """CREATE TABLE IF NOT EXISTS alternatives(
+            owner INTEGER PRIMARY KEY REFERENCES users(id), dish TEXT NOT NULL,
+            servings INTEGER NOT NULL, limits TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL)"""
+        )
         db.execute("CREATE INDEX IF NOT EXISTS history ON orders(owner,created)")
 
 

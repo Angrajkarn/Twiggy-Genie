@@ -51,3 +51,7 @@ The server locks the owner row and rechecks the invitation inside the transactio
 - **Where does consent live?** The server binds the five-minute nonce to a user and invalidates it on mutations. Genie consumes it only after an affirmative turn. Test the race by running `python test_policy.py`.
 - **When does Genie ask?** “Make it two” without a unique target needs clarification. The same phrase after a one-item preview is an edit, subject to the current cap. Ranking never decides consent.
 - **What changed after an evaluation failure?** For the Delhi biryani miss, the second search retains the constraints and suggests another chicken dish without adding it. The strict target still counts as missed.
+
+### Alternative selection
+
+A failed catalogue search on an empty cart can create an offer tied to the owner, exact dish ID, quantity, original constraints and a five-minute deadline. An offer is separate from a checkout confirmation. A new chat request, rejection or cart edit clears it. The “Add alternative” button submits the displayed dish ID. The commerce transaction checks the active offer under the user lock, revalidates the basket and enforces the original cap. Only then can Genie issue a new preview and request consent. No alternative appears when every eligible local option exceeds the cap.

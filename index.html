@@ -196,6 +196,11 @@ async function send(message){
   for await(const line of lines(await api('chat',{message}))){
    const event=JSON.parse(line)
    if(event.tool)trace.textContent+=(trace.textContent?' → ':'')+event.tool.replaceAll('_',' ')
+   if(event.alternative){
+    const pick=event.alternative
+    node($('quick'),'button','Add alternative · ₹'+pick.total).onclick=()=>send('Add alternative '+pick.dish_id)
+    node($('quick'),'button','No thanks').onclick=()=>send('No thanks')
+   }
    if(event.ranking)trace.textContent+=' → '+event.ranking
    if(event.text)reply.textContent+=event.text
    if(event.order)track(event.order)
