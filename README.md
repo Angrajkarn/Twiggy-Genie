@@ -99,3 +99,9 @@ Check `/health` for `"storage":"postgres"` before submitting. Without a database
 ### Optional language model
 
 For model-assisted ranking, configure `GENIE_LLM_KEY` and `GENIE_LLM_MODEL` with a model that supports function calling. The default endpoint is OpenAI Chat Completions. Override `GENIE_LLM_ENDPOINT` with a trusted compatible HTTPS endpoint if needed. Enabling it sends the order message and up to 12 filtered dish summaries to that provider and may incur charges. No profile, token or restaurant descriptions are included by the server. The provider sees anything typed in the message. The model can only select an eligible option. Timeouts, unavailable models and invalid selections fall back to local ranking. Run `python test_model.py` for the mock provider checks. Reported sample figures are for local ranking. The evaluation script requires model settings disabled on the server for reproducible zero-cost measurements.
+
+### Web sessions and tracking
+
+Select **Sign in** to log in or switch to **Create an account or try demo**. Password accounts persist in Postgres. The demo creates a separate guest account. Web sessions expire after 24 hours. Logging out revokes the session. The browser uses an HttpOnly cookie and a same-origin custom header. Direct API clients retain bearer-token support. No email verification or password recovery service is configured.
+
+Cart updates appear after edits, when the window regains focus and every 15 seconds while visible. A reload restores recent orders and resumes SSE for active deliveries. Use “Suggest spicy veg under ₹300” to see a recommendation without adding food. The trace names the ranking model when the provider returns a verified selection and shows local ranking if a model request fails.

@@ -1,7 +1,11 @@
-from playwright.sync_api import sync_playwright
+import os, secrets
+from playwright.sync_api import sync_playwright, expect
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=["--no-sandbox", "--no-proxy-server"])
+    b = p.chromium.launch(
+        executable_path=os.getenv("CHROME_BINARY"),
+        args=["--no-sandbox", "--no-proxy-server"],
+    )
     for w, h in [(1280, 800), (390, 844)]:
         page = b.new_page(viewport={"width": w, "height": h})
         page.set_default_timeout(8000)
@@ -17,4 +21,38 @@ with sync_playwright() as p:
         page.wait_for_timeout(250)
         assert "PLACED" in page.inner_text("#feed")
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
+        page.reload()
+        expect(page.locator(".track")).to_contain_text("Order ")
+        page.click("#acct")
+        expect(page.locator("#acct")).to_have_text("Sign in")
+        page.click("#acct")
+        expect(page.locator("#title")).to_have_text("Welcome back")
+        page.click("#toggle")
+        email = secrets.token_hex(12) + "@example.org"
+        password = secrets.token_urlsafe()
+        page.fill("#email", email)
+        page.fill("#pass", password)
+        page.fill("#avoid", "peanut")
+        page.click("#register")
+        expect(page.locator("#acct")).to_have_text("Log out")
+        assert not page.evaluate("document.cookie.includes('twiggy_session')")
+        page.click("#chips button")
+        expect(page.locator("#quick button").first).to_be_visible()
+        total = page.inner_text("#total")
+        assert total != "₹0"
+        page.click("#acct")
+        expect(page.locator("#acct")).to_have_text("Sign in")
+        page.click("#acct")
+        page.fill("#email", email)
+        page.fill("#pass", "incorrect-test-password")
+        page.click("#register")
+        expect(page.locator("#err")).to_contain_text("Check your email")
+        page.fill("#pass", password)
+        page.click("#register")
+        expect(page.locator("#total")).to_have_text(total)
+        expect(page.locator("#prefs")).to_contain_text("peanut")
+        page.reload()
+        expect(page.locator("#total")).to_have_text(total)
+        print("Verified browser session and cart at", w)
+        page.close()
     b.close()

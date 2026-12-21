@@ -255,7 +255,7 @@ async def turn(message, emit):
             and not swap
             and "restaurant_id" not in search
             and not re.search(
-                r"lunch|dinner|breakfast|spicy|jain|vegetarian|teekha|tikha|surprise me|recommend|healthy|kuch|\bveg\b",
+                r"lunch|dinner|breakfast|spicy|jain|vegetarian|teekha|tikha|surprise me|recommend|suggest|healthy|kuch|\bveg\b",
                 t,
             )
         ):
@@ -311,7 +311,15 @@ async def turn(message, emit):
                         "Send the dish name to select it."
                     )
             return "I can’t find a match within your food restrictions, location and budget. Would you like a different dish?"
-        best = await choose(message, choices)
+        best = await choose(message, choices, emit=emit)
+        if not edit and re.match(
+            r"^(suggest|recommend|show me|find me|what do you recommend)\b", t
+        ):
+            return (
+                f"I suggest {q} × {best['name']} from {R[best['restaurant_id']].name} "
+                f"for ₹{q*best['price']} · {best['eta_minutes']} min. "
+                "Your cart is unchanged. Send the dish name to add it."
+            )
         await call(
             "add_to_cart",
             dish_id=best["id"],

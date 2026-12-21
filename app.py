@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import secrets
-from storage import DEMO, URL, INTEGRITY_ERRORS
+from storage import HOSTED, DEMO, URL, INTEGRITY_ERRORS
 import time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
@@ -13,7 +13,10 @@ from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from commerce import Profile, database, digest, uid, session
-from server import mcp, track_order
+from server import mcp, track_order, resolve
+from commerce import account
+from fastapi.exceptions import RequestValidationError
+from starlette.concurrency import run_in_threadpool
 from genie import turn
 
 remote = mcp.streamable_http_app()
@@ -29,23 +32,50 @@ app = FastAPI(lifespan=lifespan)
 public = {"/", "/api/signup", "/api/login", "/api/eval/token", "/health"}
 
 
+COOKIE = "__Host-twiggy" if HOSTED else "twiggy_session"
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_errors(request, exc):
+    # Do not include password input or credentials in validation responses.
+    errors = [{"loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
+    return JSONResponse({"detail": errors}, 422)
+
+
+def identify(token):
+    with database() as db:
+        row = db.execute(
+            "SELECT owner FROM sessions WHERE digest=? AND expires>?",
+            (digest(token), time.time()),
+        ).fetchone()
+        return row["owner"] if row else None
+
+
 @app.middleware("http")
 async def authenticate(request: Request, call_next):
-    if request.url.path not in public:
+    path = request.url.path
+    web = request.headers.get("x-twiggy-client") == "web" and path.startswith("/api/")
+    if web and request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        return JSONResponse({"detail": "Use the same origin."}, 403)
+    if path not in public:
         scheme, _, token = request.headers.get("authorization", "").partition(" ")
-        with database() as db:
-            row = db.execute(
-                "SELECT owner FROM sessions WHERE digest=? AND expires>?",
-                (digest(token), time.time()),
-            ).fetchone()
-        if scheme.lower() != "bearer" or not row:
+        if web:
+            token = request.cookies.get(COOKIE, "")
+        elif scheme.lower() != "bearer":
+            token = ""
+        owner = await run_in_threadpool(identify, token) if token else None
+        if owner is None:
             return JSONResponse(
                 {"detail": "Sign in again."},
                 401,
                 headers={"WWW-Authenticate": "Bearer"},
             )
-        uid.set(row["owner"])
+        uid.set(owner)
+        request.state.digest = digest(token)
+    request.state.web = web
     response = await call_next(request)
+    if path == "/api/logout" and web:
+        response.delete_cookie(COOKIE, secure=HOSTED, httponly=True, samesite="strict")
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
@@ -72,6 +102,22 @@ def health():
     }
 
 
+def authenticated(db, user, request):
+    issued = session(db, user)
+    if not request.state.web:
+        return issued
+    response = JSONResponse({"ok": True})
+    response.set_cookie(
+        COOKIE,
+        issued["token"],
+        max_age=86400,
+        httponly=True,
+        secure=HOSTED,
+        samesite="strict",
+    )
+    return response
+
+
 class Credentials(BaseModel):
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
     password: str = Field(min_length=10, max_length=128)
@@ -88,17 +134,17 @@ def derive(password, salt):
 
 
 @app.post("/api/eval/token")
-def fresh(profile: Profile):
+def fresh(profile: Profile, request: Request):
     with database() as db:
         user = db.execute(
             "INSERT INTO users(profile) VALUES(?) RETURNING id",
             (profile.model_dump_json(),),
         ).fetchone()["id"]
-        return session(db, user)
+        return authenticated(db, user, request)
 
 
 @app.post("/api/signup")
-def signup(data: Registration):
+def signup(data: Registration, request: Request):
     if DEMO:
         raise HTTPException(503, "Temporary demo only. Select Start demo.")
     salt = secrets.token_bytes(16)
@@ -111,11 +157,11 @@ def signup(data: Registration):
             ).fetchone()["id"]
         except INTEGRITY_ERRORS:
             raise HTTPException(409, "Account exists. Log in.")
-        return session(db, user)
+        return authenticated(db, user, request)
 
 
 @app.post("/api/login")
-def login(data: Credentials):
+def login(data: Credentials, request: Request):
     with database() as db:
         row = db.execute(
             "SELECT id,password FROM users WHERE email=?", (data.email.lower(),)
@@ -127,7 +173,7 @@ def login(data: Credentials):
     ):
         raise HTTPException(401, "Check your email and password.")
     with database() as db:
-        return session(db, row["id"])
+        return authenticated(db, row["id"], request)
 
 
 @app.post("/api/logout")
@@ -135,17 +181,33 @@ def logout(request: Request):
     with database() as db:
         db.execute(
             "DELETE FROM sessions WHERE digest=?",
-            (digest(request.headers["authorization"].split()[1]),),
+            (request.state.digest,),
         )
     return {"ok": True}
 
 
 @app.get("/api/profile")
 def profile():
-    from commerce import account
 
     with account() as (_, u, p, items):
         return p
+
+
+@app.get("/api/state")
+def state():
+    from commerce import basket
+
+    with account() as (db, u, p, items):
+        orders = db.execute(
+            "SELECT id FROM orders WHERE owner=? ORDER BY created DESC LIMIT 5",
+            (uid.get(),),
+        ).fetchall()
+        return {
+            "profile": p,
+            "guest": u["email"] is None,
+            "cart": basket(p, items),
+            "orders": [resolve(db, row["id"]) for row in orders],
+        }
 
 
 @app.post("/api/tools/{name}")
@@ -201,12 +263,28 @@ async def chat(data: Chat):
 
 
 @app.get("/api/events/{key}")
-async def events(key: str):
+async def events(key: str, request: Request):
+    def check_session():
+        with database() as db:
+            return bool(
+                db.execute(
+                    "SELECT 1 FROM sessions WHERE digest=? AND expires>?",
+                    (request.state.digest, time.time()),
+                ).fetchone()
+            )
+
+    try:
+        await run_in_threadpool(track_order, key)
+    except ValueError:
+        raise HTTPException(404, "Order not found.")
+
     async def changes():
         previous = None
         while True:
             try:
-                status = track_order(key).status
+                if await run_in_threadpool(check_session) is False:
+                    break
+                status = (await run_in_threadpool(track_order, key)).status
             except ValueError:
                 break
             if previous != status:
@@ -214,7 +292,7 @@ async def events(key: str):
                 previous = status
             if status in ("CANCELLED", "DELIVERED"):
                 break
-            await asyncio.sleep(1)
+            await asyncio.sleep(2)
 
     return StreamingResponse(
         changes(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"}

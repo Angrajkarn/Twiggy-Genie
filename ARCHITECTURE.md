@@ -26,9 +26,9 @@ The planner is intentionally limited. Complex negation, multiple unrelated dishe
 
 ## Lifecycle and trade-offs
 
-Order status is derived from persisted creation time in 15-second steps. PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED take one minute overall in the accelerated simulator. Cancellation is allowed only in the first two states. SSE checks each second and emits changes until terminal. No scheduler or background worker is required.
+Order status is derived from persisted creation time in 15-second steps. PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED take one minute overall in the accelerated simulator. Cancellation is allowed only in the first two states. SSE checks every two seconds and emits changes until terminal. No scheduler or background worker is required.
 
-SQLite serializes short transactions. Per-user striped locks serialize chat turns in one worker. Larger deployments should move checkout to transactional row locks in a shared database and coordinate conversation state across replicas. Demo tokens have 24-hour lifetimes. Session storage is tab-scoped. Profiles are set at registration. The web form uses the city centre for distance unless coordinates are supplied via the API.
+SQLite serializes short transactions. Per-user striped locks serialize chat turns in one worker. Larger deployments should move checkout to transactional row locks in a shared database and coordinate conversation state across replicas. Demo tokens have 24-hour lifetimes. The web UI uses an HttpOnly, SameSite Strict cookie with Secure on Vercel. The web client sends X-Twiggy-Client with value web. External MCP callers still need bearer tokens. The state endpoint restores the cart and five recent orders. Tracking reconnects automatically after refresh. Profiles are set at registration. The web form uses the city centre for distance unless coordinates are supplied via the API.
 
 ## One failure worth demonstrating
 

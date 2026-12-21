@@ -20,8 +20,10 @@ hr{border:none;border-top:1px solid #eee7e0;margin:20px 0}.row{justify-content:s
 #empty{text-align:center;padding:32px 0}dialog{width:min(94%,440px);color:inherit}dialog::backdrop{background:#261b1880}form{display:grid;gap:12px}form input,select{padding:10px;border:1px solid #dfd9d4;border-radius:12px;width:100%}label{font-size:13px}#profileFields{display:grid;gap:10px}#err{color:#b12d11}
 [hidden]{display:none!important}#quick button{padding:7px 13px;margin:4px 4px 0 0}
 @media(max-width:780px){header{padding:10px 14px}.logo span{display:none}main{display:flex;flex-direction:column-reverse;padding:12px;height:calc(100dvh - 66px);gap:8px}section{flex:1;width:100%}aside{width:100%;max-height:27vh;padding:10px 16px;border-radius:16px}#empty,#hero svg{display:none}aside hr{margin:8px 0}h2{font-size:16px}#hero{padding:1vh 0}#chips{margin:16px auto}#chips button{font-size:13px}nav{gap:6px}#acct{padding:8px}footer{gap:6px}.note{margin:4px}#city{font-size:12px}}
+#history{margin-top:20px}summary{cursor:pointer;font-weight:600}#orders button{width:100%;text-align:left;margin-top:6px;border-radius:12px}
+#auth{gap:9px}#auth>label{font-weight:600}#guest{background:#fff6ed;color:#923508;border-color:#ffdeb8}#err:empty{display:none}
 </style></head>
-<body><header><div class="row"><b class="logo">twiggy<span> / genie</span></b></div><nav><strong id="city"></strong><button id="acct">Sign in</button></nav></header>
+<body><header><div class="row"><b class="logo">twiggy<span> / genie</span></b></div><nav><strong id="city"></strong><button id="acct" disabled>Sign in</button></nav></header>
 <main><section><article id="feed">
 <div id="hero">
 <svg viewBox="0 0 180 126" aria-hidden="true">
@@ -39,12 +41,12 @@ hr{border:none;border-top:1px solid #eee7e0;margin:20px 0}.row{justify-content:s
 </article>
 <div id="quick"></div>
 <footer><input id="msg" maxlength="500" aria-label="Order request" placeholder="Try “a light Jain lunch”"><button id="mic" aria-label="Speak" title="Speak"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button><button id="send" class="primary" aria-label="Send" style="font-size:20px">↑</button></footer>
-<div class="note">Simulated delivery · No real charges · <label><input type="checkbox" id="voice"> Read aloud</label></div></section>
+<div class="note">Simulation · No charges · Gemini may rank dishes · <label><input type="checkbox" id="voice"> Read aloud</label></div></section>
 <aside><div class="row"><h2>Your cart</h2><span id="count" class="pill">0 items</span></div>
 <div id="basket"></div><div id="empty"><b>Ready when you are</b><small>Your picks will appear here.</small></div>
 <hr><div class="row"><b>Total</b><b id="total">₹0</b></div>
 <div id="prefs" class="sub"></div><div id="actions" hidden><hr><div class="row"><button id="clear">Clear</button><button id="review" class="primary">Review cart</button></div></div>
-<hr><small>Diet and allergy checks use catalogue labels. Cross-contact is unknown.</small></aside></main>
+<details id="history" hidden><summary>Recent orders</summary><div id="orders"></div></details><hr><small>Diet and allergy checks use catalogue labels. Cross-contact is unknown.</small></aside></main>
 <dialog id="dialog"><form id="auth"><div class="row"><h2 id="title">Set your preferences</h2><button type="button" id="close">×</button></div>
 <div id="profileFields"><div class="row"><label>Delivery city<select id="town"><option>Bengaluru</option><option>Chennai</option><option>Delhi</option><option>Hyderabad</option><option>Mumbai</option><option>Pune</option></select></label>
 <label>Diet<select id="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option></select></label></div>
@@ -53,24 +55,25 @@ hr{border:none;border-top:1px solid #eee7e0;margin:20px 0}.row{justify-content:s
 <label>Allergens, comma separated<input id="avoid" placeholder="e.g. peanut, dairy"></label>
 <small>Peanut, tree nut, gluten, soy, egg, shellfish, dairy</small>
 <button type="button" id="guest" class="primary">Start demo</button></div>
-<input type="email" id="email" placeholder="Email" required><input type="password" id="pass" placeholder="Password · 10+ characters" minlength="10" required>
-<div id="err"></div><button id="register">Create account</button><button type="button" id="toggle">Already registered? Log in</button></form></dialog>
+<label for="email" id="emailLabel">Email address</label><input type="email" autocomplete="username" id="email" placeholder="Email" required><label for="pass" id="passLabel">Password</label><input type="password" autocomplete="new-password" id="pass" placeholder="Password · 10+ characters" minlength="10" required>
+<div role="alert" id="err"></div><button class="primary" id="register">Create account</button><button type="button" id="toggle">Already registered? Log in</button></form></dialog>
 <script>
 const $=id=>document.getElementById(id)
-let token=sessionStorage.token,login=false,busy=false,draft='',watching=new Set()
+let signedIn=false,temporary=false,login=false,busy=false,draft='',watching=new Set()
 function node(parent,tag,text,cls=''){
  const el=document.createElement(tag);el.className=cls;el.textContent=text;parent.append(el);return el
 }
 async function api(path,body){
- const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
+ const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Twiggy-Client':'web'},body:JSON.stringify(body)})
  if(!res.ok){
+  if(res.status===401 && signedIn){signedIn=false;location.reload()}
   const d=(await res.json()).detail
   throw Error(typeof d==='string'?d:d?.[0]?.msg||'Check your details')
  }
  return res
 }
-async function sync(){
- const cart=await (await api('tools/view_cart',{})).json()
+async function sync(cart){
+ if(!cart)cart=await (await api('tools/view_cart',{})).json()
  const box=$('basket');box.replaceChildren()
  $('empty').hidden=!!cart.items.length;$('actions').hidden=!cart.items.length
  $('count').textContent=cart.items.reduce((s,x)=>s+x.quantity,0)+' items'
@@ -82,26 +85,60 @@ async function sync(){
   node(box,'small',x.veg_type+' · Spice '+x.spice_level+'/5 · '+(x.allergens.join(', ')||'No listed allergens'))
  }
 }
+const channel=window.BroadcastChannel?new BroadcastChannel('twiggy'):null
+if(channel)channel.onmessage=()=>location.reload()
+const terminal=status=>['CANCELLED','DELIVERED'].includes(status)
 async function setup(){
- const p=await (await api('profile')).json()
- $('city').textContent=p.city;$('prefs').textContent=p.diet+' · ₹'+p.budget+' limit'+(p.allergens.length?' · Avoid '+p.allergens.join(', '):'')
- $('acct').textContent='Log out';await sync()
+ const res=await fetch('/api/state',{headers:{'X-Twiggy-Client':'web'}})
+ if(res.status===401)return
+ if(!res.ok)throw Error('Unable to restore your session. Please retry.')
+ const {profile:p,cart,orders,guest}=await res.json()
+ signedIn=true
+ $('city').textContent=p.city
+ $('prefs').textContent=(guest?'Demo · ':'')+p.diet+' · ₹'+p.budget+' limit'+(p.allergens.length?' · Avoid '+p.allergens.join(', '):'')
+ $('acct').textContent='Log out';await sync(cart)
+ for(const order of orders){
+  showOrder(order.order_id,order.status,order.cart.total)
+  if(!terminal(order.status))track(order.order_id)
+ }
 }
-$('acct').onclick=async()=>{if(!token)return $('dialog').showModal()
- await api('logout',{}).catch(()=>{});sessionStorage.clear();location.reload()}
-$('close').onclick=()=>$('dialog').close()
-$('toggle').onclick=()=>{
- login=!login;$('profileFields').hidden=login;$('register').textContent=login?'Log in':'Create account'
+function showOrder(id,status,total){
+ $('history').hidden=false
+ let item=$('o'+id)
+ if(!item){
+  item=node($('orders'),'button','');item.id='o'+id
+  item.onclick=()=>send('Track '+id)
+ }
+ if(total!=null)item.dataset.total=total
+ item.textContent='#'+id.slice(-6)+' · '+status.replaceAll('_',' ')+(item.dataset.total?' · ₹'+item.dataset.total:'')
+}
+function mode(value){
+ login=value&&!temporary
+ $('err').textContent='';$('profileFields').hidden=login
+ $('budget').disabled=login
+ $('register').textContent=login?'Log in':'Create account'
  $('toggle').textContent=login?'Create an account or try demo':'Already registered? Log in'
- $('title').textContent=login?'Welcome back':'Set your preferences'
+ $('title').textContent=temporary?'Temporary demo · data may reset':login?'Welcome back':'Set your preferences'
+ $('pass').autocomplete=login?'current-password':'new-password'
 }
+$('acct').onclick=async()=>{
+ if(!signedIn){draft='';mode(true);return $('dialog').showModal()}
+ try{await api('logout',{});channel?.postMessage('logout');location.reload()}
+ catch{node($('feed'),'div','Logout failed. Please try again.','bubble');bottom()}
+}
+$('close').onclick=()=>$('dialog').close()
+$('dialog').onclose=()=>{$('pass').value=''}
+$('toggle').onclick=()=>mode(!login)
 async function enter(guest){
  const profile={diet:$('diet').value,city:$('town').value,address:$('address').value||'City centre',budget:+$('budget').value,allergens:$('avoid').value.split(',').map(s=>s.trim()).filter(Boolean)}
  try{
-  const data=await api(guest?'eval/token':login?'login':'signup',guest?profile:{email:$('email').value,password:$('pass').value,...(login?{}:{profile})})
-  token=sessionStorage.token=(await data.json()).token;await setup();$('dialog').close()
+  $('register').disabled=$('guest').disabled=true
+  await api(guest?'eval/token':login?'login':'signup',guest?profile:{email:$('email').value,password:$('pass').value,...(login?{}:{profile})})
+  await setup()
+  if(!signedIn)throw Error('Enable cookies to sign in.')
+  channel?.postMessage('login');$('dialog').close()
   if(draft)send(draft);draft=''
- }catch(e){$('err').textContent=e.message}
+ }catch(e){$('err').textContent=e.message}finally{$('register').disabled=$('guest').disabled=false}
 }
 $('auth').onsubmit=e=>{e.preventDefault();enter(false)}
 $('guest').onclick=()=>enter(true)
@@ -116,14 +153,27 @@ async function* lines(response){
 async function track(id){
  if(watching.has(id))return
  watching.add(id);const box=node($('feed'),'div','Tracking…','bubble track')
- for await(const s of lines(await api('events/'+id))){
-  box.textContent='Order '+id.slice(-6)+' · '+s.slice(6).replaceAll('_',' ');bottom()
- }
- watching.delete(id)
+ try{
+  for(let attempt=0;attempt<4;attempt++){
+   try{
+    for await(const line of lines(await api('events/'+id))){
+     if(!line.startsWith('data: '))continue
+     const status=line.slice(6)
+     showOrder(id,status)
+     box.textContent='Order '+id.slice(-6)+' · '+status.replaceAll('_',' ');bottom()
+     if(terminal(status))return
+    }
+   }catch{}
+   box.textContent='Reconnecting to delivery updates…'
+   await new Promise(resolve=>setTimeout(resolve,1500*(attempt+1)))
+  }
+  box.textContent='Tracking paused. Select the order in Recent orders to retry.'
+ }finally{watching.delete(id)}
 }
 async function send(message){
  if(busy||!message.trim())return
- if(!token){draft=message;return $('dialog').showModal()}
+ await ready
+ if(!signedIn){draft=message;mode(false);return $('dialog').showModal()}
  busy=true;$('send').disabled=true;$('msg').value='';$('hero').hidden=true;$('quick').replaceChildren()
  node($('feed'),'div',message,'bubble me')
  const trace=node($('feed'),'div','','trace'),reply=node($('feed'),'div','','bubble');bottom()
@@ -131,6 +181,7 @@ async function send(message){
   for await(const line of lines(await api('chat',{message}))){
    const event=JSON.parse(line)
    if(event.tool)trace.textContent+=(trace.textContent?' → ':'')+event.tool.replaceAll('_',' ')
+   if(event.ranking)trace.textContent+=' → '+event.ranking
    if(event.text)reply.textContent+=event.text
    if(event.order)track(event.order)
    bottom()
@@ -150,13 +201,19 @@ $('mic').onclick=()=>{
  const rec=new Speech();rec.lang='en-IN';rec.onresult=e=>{$('msg').value=e.results[0][0].transcript}
  rec.onstart=()=>$('mic').classList.add('pill');rec.onend=()=>$('mic').classList.remove('pill');rec.start()
 }
-fetch('/health').then(r=>r.json()).then(h=>{
- if(h.storage==='temporary'){
-  $('acct').textContent=token?'Log out':'Start demo'
-  for(const id of ['register','toggle','email','pass'])$(id).hidden=true
+sessionStorage.removeItem('token')
+const ready=Promise.all([setup(),fetch('/health').then(r=>r.json()).then(h=>{
+ temporary=h.storage==='temporary'
+ if(temporary){
+  if(!signedIn)$('acct').textContent='Start demo'
+  for(const id of ['register','toggle','email','pass','emailLabel','passLabel'])$(id).hidden=true
   $('address').closest('label').hidden=true
-  $('title').textContent='Temporary demo · data may reset'
  }
-})
-if(token)setup().catch(()=>{sessionStorage.clear();location.reload()})
+})]).catch(()=>node($('feed'),'div','Could not load account data. Refresh to retry.','bubble')).finally(()=>{$('acct').disabled=false})
+async function refreshCart(){
+ if(!signedIn||busy||document.hidden)return
+ try{await sync()}catch{}
+}
+window.addEventListener('focus',refreshCart)
+setInterval(refreshCart,15000)
 </script></body></html>

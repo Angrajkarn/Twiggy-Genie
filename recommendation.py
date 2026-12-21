@@ -1,6 +1,7 @@
 """Optional model-assisted ranking. No session credentials or profile go to the model."""
 
 import os
+import logging
 import json
 import httpx
 from pydantic import BaseModel, ConfigDict
@@ -11,7 +12,7 @@ class Selection(BaseModel):
     dish_id: str
 
 
-async def choose(message, candidates, transport=None):
+async def choose(message, candidates, transport=None, emit=None):
     ranked = sorted(
         candidates, key=lambda d: (-d["rating"], d["eta_minutes"], d["price"])
     )[:12]
@@ -26,6 +27,7 @@ async def choose(message, candidates, transport=None):
         "description": "Choose one eligible dish for the request.",
         "parameters": Selection.model_json_schema(),
     }
+    function["parameters"].pop("additionalProperties", None)
     payload = {
         "model": model,
         "messages": [
@@ -43,7 +45,7 @@ async def choose(message, candidates, transport=None):
     }
     try:
         async with httpx.AsyncClient(
-            timeout=5, transport=transport, trust_env=False
+            timeout=12, transport=transport, trust_env=False
         ) as client:
             result = await client.post(
                 os.getenv(
@@ -57,9 +59,15 @@ async def choose(message, candidates, transport=None):
             ][0]["function"]
             if fn["name"] == "select_dish":
                 selection = Selection.model_validate_json(fn["arguments"])
-                return next(
-                    (d for d in ranked if d["id"] == selection.dish_id), ranked[0]
-                )
-    except (httpx.HTTPError, IndexError, ValueError, KeyError, TypeError):
-        pass
+                for d in ranked:
+                    if d["id"] == selection.dish_id:
+                        if emit:
+                            await emit({"ranking": model})
+                        return d
+    except httpx.HTTPStatusError as err:
+        logging.warning("Model HTTP status %d", err.response.status_code)
+    except (httpx.HTTPError, IndexError, ValueError, KeyError, TypeError) as err:
+        logging.warning("Model ranking failed (%s)", type(err).__name__)
+    if emit:
+        await emit({"ranking": "Local ranking"})
     return ranked[0]
