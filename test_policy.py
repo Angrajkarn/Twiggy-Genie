@@ -36,13 +36,26 @@ class Policy(unittest.TestCase):
         add_to_cart("D0001")
 
     def test_atomic_limit(self):
-        from storage import admit
+        from storage import admit_batch
 
         key = "test-" + str(self.owner)
         with ThreadPoolExecutor(8) as executor:
-            waits = list(executor.map(lambda _: admit(key, 3, 121), range(8)))
+            waits = list(executor.map(lambda _: admit_batch([(key, 3)], 121), range(8)))
         self.assertEqual(sorted(waits), [0] * 3 + [59] * 5)
-        self.assertEqual(admit(key, 3, 180), 0)
+        self.assertEqual(admit_batch([(key, 3)], 180), 0)
+
+    def test_quota_retry(self):
+        from storage import admit_batch, QuotaUnavailable
+        import psycopg
+
+        with patch(
+            "storage.count_requests", side_effect=[psycopg.OperationalError(), 0]
+        ) as calls:
+            self.assertEqual(admit_batch([("a", 3)], 121), 0)
+            self.assertEqual(calls.call_count, 2)
+        with patch("storage.count_requests", side_effect=psycopg.OperationalError()):
+            with self.assertRaises(QuotaUnavailable):
+                admit_batch([("a", 3)], 121)
 
     def test_expiry_and_budget(self):
         with self.assertRaises(ValueError):

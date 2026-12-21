@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import secrets
-from storage import admit, HOSTED, DEMO, URL, INTEGRITY_ERRORS
+from storage import admit_batch, QuotaUnavailable, HOSTED, DEMO, URL, INTEGRITY_ERRORS
 import time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
@@ -87,16 +87,24 @@ async def authenticate(request: Request, call_next):
         buckets = [(ip, quota[path])]
         if path == "/api/chat":
             buckets.append(("user-" + str(owner), 60))
-        for identity, maximum in buckets:
+        try:
             retry = await run_in_threadpool(
-                admit, digest(path + "|" + identity), maximum, time.time()
+                admit_batch,
+                [(digest(path + "|" + identity), limit) for identity, limit in buckets],
+                time.time(),
             )
-            if retry:
-                return JSONResponse(
-                    {"detail": f"Too many requests. Retry in {retry} seconds."},
-                    429,
-                    headers={"Retry-After": str(retry)},
-                )
+        except QuotaUnavailable:
+            return JSONResponse(
+                {"detail": "Temporarily unavailable. Please retry in a moment."},
+                503,
+                headers={"Retry-After": "2"},
+            )
+        if retry:
+            return JSONResponse(
+                {"detail": f"Too many requests. Retry in {retry} seconds."},
+                429,
+                headers={"Retry-After": str(retry)},
+            )
     response = await call_next(request)
     if path == "/api/logout" and web:
         response.delete_cookie(COOKIE, secure=HOSTED, httponly=True, samesite="strict")

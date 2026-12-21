@@ -2,6 +2,8 @@
 
 from contextlib import closing, contextmanager
 import os
+import time
+import logging
 import sqlite3
 import psycopg
 from psycopg.rows import dict_row
@@ -77,17 +79,36 @@ def initialize():
 initialize()
 
 
-def admit(bucket, maximum, now):
-    # A single upsert serializes requests across workers at the minute boundary.
+class QuotaUnavailable(Exception):
+    pass
+
+
+def admit_batch(buckets, now):
+    # The retry boundary contains only counters, never an account or order operation.
+    for attempt in range(2):
+        try:
+            return count_requests(buckets, now)
+        except (psycopg.OperationalError, sqlite3.OperationalError) as exc:
+            logging.warning(
+                "Quota store attempt %d failed (%s)", attempt + 1, type(exc).__name__
+            )
+            if attempt:
+                raise QuotaUnavailable from exc
+            time.sleep(0.1)
+
+
+def count_requests(buckets, now):
     expires = (int(now) // 60 + 1) * 60
     with database() as db:
-        row = db.execute(
-            """INSERT INTO rate_limits VALUES (?,1,?)
-            ON CONFLICT(bucket) DO UPDATE SET
-            hits=CASE WHEN rate_limits.expires<excluded.expires THEN 1 ELSE rate_limits.hits+1 END,
-            expires=excluded.expires RETURNING hits""",
-            (bucket, expires),
-        ).fetchone()
+        for bucket, maximum in buckets:
+            # Each minute has distinct keys so pruning cannot lock another live counter.
+            row = db.execute(
+                """INSERT INTO rate_limits VALUES (?,1,?)
+                ON CONFLICT(bucket) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits""",
+                (f"{bucket}:{expires}", expires),
+            ).fetchone()
+            if row["hits"] > maximum:
+                return expires - int(now)
         if row["hits"] == 1:
             db.execute("DELETE FROM rate_limits WHERE expires<?", (expires - 60,))
-    return 0 if row["hits"] <= maximum else expires - int(now)
+    return 0
